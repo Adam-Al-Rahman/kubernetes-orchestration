@@ -1,0 +1,114 @@
+# Volumes stay on disk when a claim is deleted, so removing a release or a
+# database by mistake does not destroy its data.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: openebs-hostpath-retain
+  annotations:
+    openebs.io/cas-type: local
+    cas.openebs.io/config: |
+      - name: StorageType
+        value: hostpath
+      - name: BasePath
+        value: /var/openebs/local
+provisioner: openebs.io/local
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+# When memory runs short, other pods are evicted before these.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: platform-critical
+value: 1000000
+description: Databases, secrets, Git and object storage.
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: infisical
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: infisical-operator
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: rustfs
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: forgejo
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: cnpg-system
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: postgres
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi

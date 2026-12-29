@@ -1,0 +1,23 @@
+# Local secrets and recovery material
+.secrets/
+# klab state: contains the cluster-admin kubeconfig
+.klab/
+k0s_backup_*.tar.gz
+*:Zone.Identifier
+.env
+.env.*
+*.key
+*.pem
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+
+# Local build and editor files
+.target/
+target/
+.DS_Store
+*.swp
+*.swo
+*~
+__pycache__/
+.ruff_cache/

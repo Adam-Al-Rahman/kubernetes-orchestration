@@ -1,0 +1,98 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: infisical
+  namespace: infisical
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: infisical-standalone
+      version: "1.12.19"
+      sourceRef:
+        kind: HelmRepository
+        name: infisical
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    force: false
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  values:
+    infisical:
+      replicaCount: 1
+      image:
+        repository: infisical/infisical
+        # Newer than the chart's default (v0.167.29), for its security fixes.
+        tag: "v0.167.32@sha256:d557edb65d346e072f7ce5e75692a60482438dd9d11b9398c3d6be6c5c470336"
+        pullPolicy: IfNotPresent
+      kubeSecretRef: infisical-secrets
+      service:
+        type: ClusterIP
+      # `task infisical-setup` creates the admin account. The chart's own job runs
+      # only on a flawless first install and may write Secrets.
+      autoBootstrap:
+        enabled: false
+      # Restart only when something changed.
+      rolloutOnEveryRender: false
+      # Kubernetes Auth has to reach this cluster's API server, which needs
+      # ALLOW_INTERNAL_IP_CONNECTIONS. The network policy limits what it can reach.
+      extraEnv:
+        - name: ALLOW_INTERNAL_IP_CONNECTIONS
+          value: "true"
+        # Overrides the older address in the sealed Secret.
+        - name: SITE_URL
+          value: https://secrets.platform.localhost
+        # Login cookies are only sent over HTTPS.
+        - name: HTTPS_ENABLED
+          value: "true"
+        # Trust the database CA that CloudNativePG creates.
+        - name: NODE_EXTRA_CA_CERTS
+          value: /etc/postgres-ca/ca.crt
+        - name: JWT_AUTH_LIFETIME
+          value: 15m
+        - name: JWT_REFRESH_LIFETIME
+          value: 24h
+        - name: TELEMETRY_ENABLED
+          value: "false"
+        - name: DISABLE_UPDATE_CHECK
+          value: "true"
+      containerSecurityContext:
+        readOnlyRootFilesystem: true
+      extraVolumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: postgres-ca
+          secret:
+            secretName: postgres-ca
+            # Never mount ca.key, which is in the same Secret.
+            items:
+              - key: ca.crt
+                path: ca.crt
+      extraVolumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: postgres-ca
+          mountPath: /etc/postgres-ca
+          readOnly: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+    # Use maintained upstream PostgreSQL and Valkey StatefulSets in platform-data.
+    # This avoids the chart's bundled legacy Bitnami dependency images.
+    postgresql:
+      enabled: false
+    redis:
+      enabled: false
+    ingress:
+      enabled: false
+      nginx:
+        enabled: false

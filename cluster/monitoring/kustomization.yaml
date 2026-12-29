@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - metrics.yaml
+  - exporters.yaml
+  - grafana.yaml
+# A changed file gets a new name, which restarts the pod that uses it.
+configMapGenerator:
+  - name: monitoring
+    namespace: monitoring
+    files: [config/scrape.yaml, config/rules.yaml, config/alertmanager.yaml]
+  - name: grafana
+    namespace: monitoring
+    files: [config/datasources.yaml, config/dashboards.yaml, config/platform.json]
+  - name: platform-ca
+    namespace: monitoring
+    files: [config/ca.crt]

@@ -1,0 +1,80 @@
+# HTTPS for the platform. Caddy issues and renews the certificates itself, from
+# the platform's own certificate authority. To use a real domain later, change
+# the names and remove `tls { ... }`: Caddy then gets public certificates.
+{
+	admin off
+	auto_https disable_redirects
+	https_port 8443
+	skip_install_trust
+	metrics
+	pki {
+		ca local {
+			name "Platform Lab"
+			root {
+				cert /ca/tls.crt
+				key /ca/tls.key
+			}
+		}
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+(site) {
+	tls {
+		issuer internal {
+			lifetime 72h
+		}
+	}
+	header {
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+git.platform.localhost {
+	import site
+	reverse_proxy forgejo-http.forgejo.svc.cluster.local:3000 {
+		health_uri /api/healthz
+		health_interval 30s
+	}
+}
+
+secrets.platform.localhost {
+	import site
+	reverse_proxy infisical-infisical-standalone-infisical.infisical.svc.cluster.local:8080 {
+		health_uri /api/status
+		health_interval 30s
+	}
+}
+
+storage.platform.localhost {
+	import site
+	# Browsers go to the console. S3 clients also use "/", to list buckets.
+	@browser {
+		path /
+		header Accept *text/html*
+	}
+	redir @browser /rustfs/console/
+	@console path /rustfs/console /rustfs/console/*
+	reverse_proxy @console rustfs-svc.rustfs.svc.cluster.local:9001
+	reverse_proxy rustfs-svc.rustfs.svc.cluster.local:9000 {
+		health_uri /health
+		health_interval 30s
+	}
+}
+
+grafana.platform.localhost {
+	import site
+	reverse_proxy grafana.monitoring.svc.cluster.local:3000 {
+		health_uri /api/health
+		health_interval 30s
+	}
+}
+
+# Only the monitoring namespace can reach this port.
+http://:9180 {
+	metrics /metrics
+	respond /healthz 200
+}

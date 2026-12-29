@@ -1,0 +1,184 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-system
+  namespace: flux-system
+spec:
+  interval: 5m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./cluster/platform-system
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-operators
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-system
+  interval: 5m
+  retryInterval: 1m
+  timeout: 15m
+  path: ./cluster/platform-operators
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: cloudnative-pg
+      namespace: cnpg-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-data
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-operators
+  interval: 5m
+  retryInterval: 1m
+  timeout: 20m
+  path: ./cluster/platform-data
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  healthChecks:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      name: postgres
+      namespace: infisical
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      name: valkey
+      namespace: infisical
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-core
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-data
+  interval: 5m
+  retryInterval: 1m
+  timeout: 25m
+  path: ./cluster/platform-core
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: infisical
+      namespace: infisical
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: secrets-operator
+      namespace: infisical-operator
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-secrets
+  namespace: flux-system
+spec:
+  # Ready only when every secret has really been copied from Infisical.
+  healthCheckExprs:
+    - apiVersion: secrets.infisical.com/v1beta1
+      kind: InfisicalStaticSecret
+      current: status.conditions.exists(c, c.type == 'secrets.infisical.com/LastReconcileStatus' && c.status == 'True')
+  dependsOn:
+    - name: platform-core
+  interval: 5m
+  retryInterval: 1m
+  timeout: 20m
+  path: ./cluster/platform-secrets
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  healthChecks:
+    - apiVersion: secrets.infisical.com/v1beta1
+      kind: InfisicalStaticSecret
+      name: rustfs-credentials
+      namespace: infisical-operator
+    - apiVersion: secrets.infisical.com/v1beta1
+      kind: InfisicalStaticSecret
+      name: forgejo-admin
+      namespace: infisical-operator
+    - apiVersion: secrets.infisical.com/v1beta1
+      kind: InfisicalStaticSecret
+      name: grafana-admin
+      namespace: infisical-operator
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-apps
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-secrets
+  interval: 5m
+  retryInterval: 1m
+  timeout: 25m
+  path: ./cluster/apps
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+---
+# HTTPS keeps working while the applications behind it are repaired.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-gateway
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-system
+  interval: 5m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./cluster/gateway
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+---
+# Independent of the applications, so that it can report their problems.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-monitoring
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-system
+  interval: 5m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./cluster/monitoring
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
