@@ -61,3 +61,7 @@ Memory is the limit here. VictoriaMetrics reads the same configuration and query
 ## ADR-15: alerts are shown by the node — Accepted
 
 A systemd timer reads Alertmanager and shows Windows notifications. It needs no account or outside service, and works when Kubernetes does not. It cannot report that the computer itself is off; that needs a second place outside it.
+
+## ADR-16: removing a layer does not remove its applications — Accepted
+
+On 30 December 2026 Flux was pointed at this repository and at a new folder in one step. It still held the old repository, which had an outdated folder of the same name, applied that, and deleted all layers with their applications and databases. The volumes were kept (ADR-10) and everything was restored from them; only the measurements were lost. Every layer now has `deletionPolicy: Orphan`. To remove a layer on purpose, first empty its folder, then remove its entry.

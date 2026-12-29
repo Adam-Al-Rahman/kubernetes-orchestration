@@ -46,3 +46,13 @@ Database dumps are in `var/lib/platform-backup/staging/`, named `<namespace>.<in
 6. Restore application PVC data and then reconcile Flux.
 
 Never generate a new encryption key to replace a lost key for existing etcd contents. A new key cannot decrypt old values.
+
+## Applications are gone, but their volumes are not
+
+Volumes are kept when an application is deleted. `kubectl get pv` then shows them as `Released`.
+
+1. Pause Flux before it creates empty databases: set `spec.suspend: true` on `flux-system` and every layer (`kubectl patch ... --field-manager=flux`).
+2. Copy `/var/openebs/local` somewhere else.
+3. Remove `uid` and `resourceVersion` from `spec.claimRef` of each volume. It is then reserved for the claim with the same name.
+4. Before a PostgreSQL cluster starts, create its claim `postgres-1` with `volumeName`, the labels `cnpg.io/cluster`, `cnpg.io/instanceName`, `cnpg.io/instanceRole: primary` and `cnpg.io/pvcRole: PG_DATA`, and the annotations `cnpg.io/nodeSerial: "1"` and `cnpg.io/pvcStatus: ready`. CloudNativePG adopts it.
+5. Resume the layers in order. After `platform-secrets`, run `task infisical-setup`. Finish with `task verify`.

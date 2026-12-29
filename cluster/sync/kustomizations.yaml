@@ -1,3 +1,6 @@
+# prune removes what is deleted from a layer's folder. deletionPolicy: Orphan keeps
+# everything running when a layer object itself disappears, for example because Flux
+# reads a wrong folder or repository for a moment.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -9,6 +12,7 @@ spec:
   timeout: 5m
   path: ./cluster/platform-system
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -27,6 +31,7 @@ spec:
   timeout: 15m
   path: ./cluster/platform-operators
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -50,6 +55,7 @@ spec:
   timeout: 20m
   path: ./cluster/platform-data
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -77,6 +83,7 @@ spec:
   timeout: 25m
   path: ./cluster/platform-core
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -109,6 +116,7 @@ spec:
   timeout: 20m
   path: ./cluster/platform-secrets
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -140,6 +148,7 @@ spec:
   timeout: 25m
   path: ./cluster/apps
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -159,6 +168,7 @@ spec:
   timeout: 5m
   path: ./cluster/gateway
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system
@@ -178,6 +188,7 @@ spec:
   timeout: 5m
   path: ./cluster/monitoring
   prune: true
+  deletionPolicy: Orphan
   sourceRef:
     kind: GitRepository
     name: flux-system

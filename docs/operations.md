@@ -27,6 +27,10 @@
 
 To undo a change, revert the commit and push. Changes to `k0sctl.yaml` are applied with `task bootstrap`, not by Flux.
 
+## Move to another repository or folder
+
+Change `url` and `path` under `sync` in `k0sctl.yaml` in two separate steps, and wait until `task flux-status` shows the new revision in between. Run `task backup` first.
+
 ## Check that everything works
 
 Run `task verify` after every change and every restart. It takes about a minute. `PASS` was tested just now, `FAIL` is broken, and `GAP` is something still missing for production.
