@@ -11,9 +11,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
 CLUSTER = ROOT / "cluster"
-# Made during the first start, because only the new cluster can encrypt them.
-LATER = {"platform-system/bootstrap-secrets.yaml": "task seal-bootstrap", "gateway/ca.yaml": "task https-authority",
-         "apps/postgres-ca.yaml": "task postgres-authority", "backends/postgres-ca.crt": "task postgres-authority"}
 
 
 def run(*args, stdin=None):
@@ -36,9 +33,8 @@ def project_files():
 
 
 def check_config():
-    if not (ROOT / ".secrets/encryption-config.yaml").exists():
-        yield (".secrets/encryption-config.yaml is missing. New cluster: task security-material. "
-               "Existing cluster: restore the file from a backup; a new key cannot read the old Secrets.")
+    if not (ROOT / CONFIG).exists():
+        print(f"  note  {CONFIG} does not exist yet; ./up makes it from the template")
         return
     result = run("klab", "--config", CONFIG, "cluster", "validate")
     if result.returncode:
@@ -67,11 +63,8 @@ def check_layers():
     for folder in sorted(layers ^ folders):
         yield f"{folder.relative_to(ROOT)}: a layer needs both a kustomization.yaml and an entry in cluster/sync"
     online = run(KUBECTL, "get", "--raw", "/readyz").returncode == 0
-    missing = {(CLUSTER / file).parent: task for file, task in LATER.items() if not (CLUSTER / file).exists()}
-    for folder, task in missing.items():
-        print(f"  note  {folder.relative_to(ROOT)} is not checked before: {task}")
     expected, waiting = not_there_yet(), []
-    for folder in sorted((layers & folders - missing.keys()) | {CLUSTER}):
+    for folder in sorted((layers & folders) | {CLUSTER}):
         built = run(KUBECTL, "kustomize", folder)
         if built.returncode:
             yield f"{folder.relative_to(ROOT)}: {error(built)}"
@@ -98,7 +91,7 @@ def check_images():
 
 
 def check_scripts():
-    shell = sorted([*(ROOT / "scripts").glob("*.sh"), *(ROOT / "tests").glob("*.sh")])
+    shell = sorted([ROOT / "up", *(ROOT / "scripts").glob("*.sh"), *(ROOT / "tests").glob("*.sh")])
     for script in shell:
         result = run("bash", "-n", script)
         if result.returncode:

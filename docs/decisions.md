@@ -48,7 +48,7 @@ One small tool covers databases, files and the control plane, encrypts everythin
 
 ## ADR-12: public Git source — Accepted
 
-Flux reads the public `kubernetes-orchestration` repository over HTTPS, so it needs no key. Everything committed there is visible to anyone: passwords may only be stored in Infisical or as SealedSecrets.
+Flux reads the public `kubernetes-orchestration` repository over HTTPS, so it needs no key. Everything committed there is visible to anyone: passwords may only be stored in Infisical, never in Git.
 
 ## ADR-13: Caddy as the HTTPS gateway — Accepted
 
@@ -65,3 +65,7 @@ A systemd timer reads Alertmanager and shows Windows notifications. It needs no 
 ## ADR-16: removing a layer does not remove its applications — Accepted
 
 On 30 December 2026 Flux was pointed at this repository and at a new folder in one step. It still held the old repository, which had an outdated folder of the same name, applied that, and deleted all layers with their applications and databases. The volumes were kept (ADR-10) and everything was restored from them; only the measurements were lost. Every layer now has `deletionPolicy: Orphan`. To remove a layer on purpose, first empty its folder, then remove its entry.
+
+## ADR-17: nothing in Git belongs to one machine — Accepted
+
+Until 30 December 2026, Git held this computer's address and secrets that only its own cluster could decrypt (Sealed Secrets). Another machine needed its own commits, and two machines could not use the same repository. Now `./up` makes the secrets on the machine and gives them to the cluster directly, klab fills in the machine's address, and Sealed Secrets is gone. The price: a rebuilt cluster needs `.secrets/` from a backup to read its old data. That was already true for the encryption key.

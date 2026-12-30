@@ -15,7 +15,7 @@ The platform prepares what both need. Medusa's own code and deployment are in a 
 
 - PostgreSQL lets each role into its own databases only (`pg_hba` in `cluster/apps/postgres.yaml`).
 - Each storage key opens its own buckets only (`cluster/backends/storage-setup.sh`).
-- Both check the certificate of PostgreSQL. Its authority is made once by `task postgres-authority`; CloudNativePG renews the server certificate itself.
+- Both check the certificate of PostgreSQL. Its authority is made once by `./up`; CloudNativePG renews the server certificate itself.
 - Convex and Medusa may call each other. Only Convex may call public HTTPS addresses. When Medusa needs that too, for example for payments, add the label `platform-lab/internet: "true"` to its namespace.
 
 ## Files that everyone may see

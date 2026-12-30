@@ -27,6 +27,7 @@ AccuracySec=10s
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now platform-alerts.timer
+if systemctl is-enabled -q k0scontroller.service; then sudo systemctl enable -q platform-alerts.timer; fi
+sudo systemctl start platform-alerts.timer
 /usr/bin/python3 -I /usr/local/libexec/platform-alert-notify --test
 echo "Alerts now appear as Windows notifications."

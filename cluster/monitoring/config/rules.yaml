@@ -8,7 +8,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "Only {{ $value | humanizePercentage }} of memory is free"
-          action: Close heavy programs in WSL, or raise memory in .wslconfig.
+          action: Close heavy programs. On WSL, more memory can be given in .wslconfig.
       - alert: SwapHeavilyUsed
         expr: node_memory_SwapTotal_bytes > 0 and node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes < 0.5
         for: 15m
@@ -102,7 +102,10 @@ groups:
   - name: access
     rules:
       - alert: SiteDown
-        expr: caddy_reverse_proxy_upstreams_healthy == 0
+        # Medusa comes from its own repository, so a new platform does not have it yet.
+        expr: |
+          caddy_reverse_proxy_upstreams_healthy{upstream!~"medusa[.].*"} == 0
+          or caddy_reverse_proxy_upstreams_healthy{upstream=~"medusa[.].*"} == 0 and on () kube_deployment_spec_replicas{namespace="commerce", deployment="medusa"} > 0
         for: 5m
         labels: {severity: critical}
         annotations:

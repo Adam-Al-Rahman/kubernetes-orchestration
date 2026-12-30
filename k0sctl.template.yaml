@@ -1,3 +1,6 @@
+# The cluster, for any machine. `./up` makes k0sctl.yaml from this file: klab replaces
+# the KLAB_ words with what it finds on the machine, and adds NVIDIA support when it has
+# a GPU. Edit this file, not k0sctl.yaml; `./up` carries your changes over.
 apiVersion: k0sctl.k0sproject.io/v1beta1
 kind: Cluster
 metadata:
@@ -7,17 +10,17 @@ spec:
   hosts:
     - role: controller+worker
       noTaints: true
-      # WSL address currently observed with `hostname -I`. Re-check after WSL restart.
-      privateAddress: 192.168.0.107
+      privateAddress: KLAB_NODE_ADDRESS
       ssh:
-        # klab and k0sctl run inside this same WSL distribution.
-        address: 127.0.0.1
-        user: adam-al-rahman
-        port: 22
-        keyPath: ~/.ssh/kubernetes-lab
+        address: KLAB_SSH_HOST
+        user: KLAB_SSH_USER
+        port: KLAB_SSH_PORT
+        keyPath: KLAB_SSH_KEY
       installFlags:
         - --cri-socket=remote:unix:///var/run/crio/crio.sock
-        - --labels=nvidia.com/gpu.present=true
+      labels:
+        apply:
+          - KLAB_NODE_LABELS
       files:
         - name: kubernetes-audit-policy
           src: ./security/audit-policy.yaml
@@ -44,9 +47,9 @@ spec:
         name: k0s
       spec:
         api:
-          address: 192.168.0.107
+          address: KLAB_NODE_ADDRESS
           sans:
-            - 192.168.0.107
+            - KLAB_NODE_ADDRESS
             - 127.0.0.1
             - localhost
           extraArgs:
@@ -113,10 +116,6 @@ spec:
                 url: https://helm.cilium.io/
               - name: openebs
                 url: https://openebs.github.io/openebs
-              - name: sealed-secrets
-                url: https://bitnami.github.io/sealed-secrets
-              - name: klab-nvdp
-                url: https://nvidia.github.io/k8s-device-plugin
             charts:
               # CNI must be installed first; kube-proxy is disabled above.
               - name: cilium
@@ -128,7 +127,7 @@ spec:
                 forceUpgrade: false
                 values: |
                   kubeProxyReplacement: true
-                  k8sServiceHost: 192.168.0.107
+                  k8sServiceHost: KLAB_NODE_ADDRESS
                   k8sServicePort: 6443
                   routingMode: tunnel
                   tunnelProtocol: vxlan
@@ -204,23 +203,6 @@ spec:
                       mayastor:
                         enabled: false
 
-              - name: sealed-secrets
-                chartname: sealed-secrets/sealed-secrets
-                version: "2.22.0"
-                namespace: kube-system
-                order: 3
-                timeout: 10m
-                forceUpgrade: false
-                values: |
-                  fullnameOverride: sealed-secrets-controller
-                  keyrenewperiod: "720h"
-                  resources:
-                    requests:
-                      cpu: 25m
-                      memory: 64Mi
-                    limits:
-                      memory: 192Mi
-
               - name: flux-operator
                 chartname: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
                 version: "0.65.0"
@@ -277,30 +259,3 @@ spec:
                       ref: "refs/heads/main"
                       path: "./cluster"
                       interval: 1m
-              - name: klab-nvidia-device-plugin
-                chartname: klab-nvdp/nvidia-device-plugin
-                version: "0.20.2"
-                namespace: nvidia-device-plugin
-                order: 10
-                timeout: 10m
-                forceUpgrade: false
-                values: |
-                  image:
-                    tag: v0.20.2
-                  runtimeClassName: nvidia
-                  nvidiaDriverRoot: /
-                  deviceListStrategy: cdi-annotations
-                  failOnInitError: true
-                  nfd:
-                    enabled: false
-                  gfd:
-                    enabled: false
-                  affinity: {}
-                  nodeSelector:
-                    nvidia.com/gpu.present: "true"
-                  resources:
-                    requests:
-                      cpu: 10m
-                      memory: 64Mi
-                    limits:
-                      memory: 256Mi

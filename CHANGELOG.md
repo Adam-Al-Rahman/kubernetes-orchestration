@@ -4,12 +4,15 @@ This project follows [semantic versioning](https://semver.org).
 
 ## Unreleased
 
+- **`./up` builds the whole platform on any suitable machine with one command**, and brings an existing one up to date. It replaces about ten manual steps and needs no commits.
+- Nothing in Git belongs to one machine any more. Passwords and certificates are made on the machine, `k0sctl.yaml` comes from `k0sctl.template.yaml`, and Sealed Secrets is removed.
+- ARM machines are supported and tested. A GPU, Windows and a second backup drive are optional.
+- No alert is raised for Medusa on platforms that do not have it.
 - `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
 - New namespaces are closed by default too. Label a namespace `platform-lab/internet: "true"` to let it reach public HTTPS addresses.
 - Convex, with its data in PostgreSQL and its files in RustFS, and the databases, Valkey and storage for Medusa. See `docs/backends.md`.
-- Each application has its own database role and storage key, which open nothing else. PostgreSQL has a long-lived certificate authority that applications can check (`task postgres-authority`).
-- The application database may use 2 processors instead of half of one.
-- The first start works without waiting by hand: `validate`, `seal-bootstrap` and `reconcile` no longer fail while a new cluster is still being built.
+- Each application has its own database role and storage key, which open nothing else. PostgreSQL has a long-lived certificate authority that applications can check.
+- The application database may use 2 processors instead of half of one, and reserves only half.
 - Images can be pulled from Forgejo (`task https-install` installs its certificate).
 - Every change on `main`, and every Monday, GitHub builds the platform from nothing on an empty machine, tests it, restores its backup, and scans every image for known vulnerabilities. See `docs/operations.md`.
 - `task verify` also checks that SSH refuses passwords, and that a new application cannot reach the internet or this computer.

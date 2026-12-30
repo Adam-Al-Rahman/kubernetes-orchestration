@@ -2,7 +2,7 @@
 
 A self-hosted platform on [k0s](https://k0sproject.io): Git and container images, secrets, PostgreSQL, S3 storage, HTTPS, monitoring and backups. Everything is described in this repository. [klab](https://github.com/Adam-Al-Rahman/klab) prepares the machines, and Flux keeps the cluster equal to the `main` branch.
 
-Version 0.1.0 runs on one computer: Ubuntu 26.04 in WSL2 with an NVIDIA GPU. It is secured, monitored and backed up, but one computer is not high availability: when it stops, everything stops. See [the roadmap](docs/roadmap.md).
+One command builds it on any suitable Linux machine; nothing in this repository belongs to one computer. It is secured, monitored and backed up, but one computer is not high availability: when it stops, everything stops. See [the roadmap](docs/roadmap.md).
 
 ## What is inside
 
@@ -11,7 +11,7 @@ Version 0.1.0 runs on one computer: Ubuntu 26.04 in WSL2 with an NVIDIA GPU. It 
 | Kubernetes | k0s 1.36.8, CRI-O 1.36, crun |
 | Network | Cilium 1.20.6 without kube-proxy; every platform namespace is closed by default |
 | Deployment from Git | Flux 2.10 |
-| Secrets | Infisical, and Sealed Secrets for the first start |
+| Secrets | Infisical |
 | Databases | PostgreSQL 18.7 managed by CloudNativePG, Valkey 9.2 |
 | Git, packages, container images | Forgejo 15 LTS |
 | Files (S3) | RustFS 1.1 |
@@ -24,7 +24,8 @@ Version 0.1.0 runs on one computer: Ubuntu 26.04 in WSL2 with an NVIDIA GPU. It 
 Exact versions and the reasons for them are in [docs/versions.md](docs/versions.md).
 
 ```text
-k0sctl.yaml   machines, Kubernetes settings, and what must exist before Flux
+up                    builds or updates the platform on this machine
+k0sctl.template.yaml  Kubernetes settings, and what must exist before Flux
 cluster/      everything Flux deploys, one folder per layer
 security/     API server audit and pod security settings
 scripts/      setup, backup and checks, started through `task`
@@ -32,54 +33,34 @@ tests/        builds the platform from nothing on GitHub, and scans its images
 docs/         how it works and how to operate it
 ```
 
-## Requirements
+## Build it on a machine
 
-- Ubuntu 26.04 in WSL2 with systemd, and mirrored networking.
-- [klab](https://github.com/Adam-Al-Rahman/klab) 0.1.1 or newer, [Task](https://taskfile.dev), `openssl`, `curl`, `ssh` and `git`. klab downloads its own `k0sctl` and `kubectl`.
-- SSH to this computer with a key, and `sudo` without a password. Because of that `sudo`, turn SSH passwords off:
-
-  ```bash
-  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf
-  sudo sshd -t && sudo systemctl reload ssh
-  ```
-
-To run your own copy, change these in `k0sctl.yaml`: the address `192.168.0.107`, the SSH user and key, and the repository that Flux reads. The three sealed files (`cluster/platform-system/bootstrap-secrets.yaml`, `cluster/gateway/ca.yaml` and `cluster/apps/postgres-ca.yaml`) can only be opened by the cluster they were made for: delete them together with `cluster/backends/postgres-ca.crt`, and steps 3 and 4 create yours.
-
-## First start
-
-Flux reads the `main` branch of the repository, so push your changes before each step that needs them.
+It needs Linux with systemd on x86_64 or ARM (aarch64), 4 processors, 8 GB of memory and 40 GB of free disk. WSL2 works too. Your user needs `sudo` without a password. An NVIDIA GPU is used when its driver works.
 
 ```bash
-# 1. Keys for this cluster. They stay in .secrets/, which Git ignores.
-task security-material
-
-# 2. Check everything, look at the plan, then create the cluster.
-task validate
-task dry-run
-task bootstrap
-
-# 3. Create and encrypt the first passwords. Commit and push the result.
-task seal-bootstrap
-
-# 4. Create the certificate authorities of HTTPS and PostgreSQL. Commit and push the results.
-task https-authority
-task postgres-authority
-
-# 5. Let Flux continue, then set up Infisical, which supplies the other passwords.
-task reconcile
-task infisical-setup
-
-# 6. Open the websites on this computer, show alerts, and start the backups.
-task https-install
-task https-trust
-task alerts-install
-task backup-install COPY=/mnt/c/Users/<you>/platform-lab-backups
-
-# 7. Test every service, connection and restriction.
-task verify
+git clone https://github.com/Adam-Al-Rahman/kubernetes-orchestration.git
+cd kubernetes-orchestration
+./up
 ```
 
-[docs/operations.md](docs/operations.md) explains each step. `task` lists all commands.
+`./up` installs what is missing, finds the machine's address and GPU, makes passwords and certificates, creates the cluster, lets Flux deploy everything, starts the backups, and tests the result. If it stops, solve what it says and run it again: it continues. Add `--copy /path/on/another/drive` to keep a second copy of the backups there.
+
+Afterwards:
+
+```bash
+task https-trust   # once, so that browsers trust the platform's websites
+task verify        # test every service, connection and restriction
+task stop          # turn everything off; task start turns it on
+./up               # after a `git pull`: apply the changes that Flux does not
+```
+
+`task` lists all commands. Three things exist only on the machine and are not in Git: `.secrets/` (keep a copy in a safe place), `k0sctl.yaml` (made from the template) and `.klab/`.
+
+A new machine starts empty. To move your data to it, see [backups and recovery](docs/backups-and-recovery.md).
+
+To change the platform itself, fork this repository, put its address in `k0sctl.template.yaml` (`sync.url`), and let Flux read your fork.
+
+The address of the machine must not change. If your router or cloud gives it out by DHCP, reserve it there; `./up` warns about this.
 
 ## Adding and removing machines
 
@@ -95,7 +76,7 @@ A GPU worker accepts only GPU containers unless you add `--shared`. GPU containe
 
 ## Security
 
-- No password is in Git. Committed secrets are encrypted for this cluster, and `task validate` refuses files that contain a value from `.secrets/`.
+- No password is in Git, not even an encrypted one. Each machine makes its own in `.secrets/`, and `task validate` refuses files that contain a value from `.secrets/`.
 - Kubernetes Secrets are encrypted in etcd. The audit log records who did what, without secret contents.
 - Every namespace, including new ones, refuses all traffic that no policy allows. Platform namespaces also enforce the `restricted` pod security level.
 - Nothing is published to the network. The websites listen on `127.0.0.1` only.

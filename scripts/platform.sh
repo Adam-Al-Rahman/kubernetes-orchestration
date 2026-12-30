@@ -55,7 +55,7 @@ signal() { # SIGNAL ID...
 }
 
 start() {
-  installed k0scontroller.service || { echo "Kubernetes is not installed here. Run: task bootstrap" >&2; exit 1; }
+  installed k0scontroller.service || { echo "Kubernetes is not installed here. Run: ./up" >&2; exit 1; }
   sudo systemctl start crio.service k0scontroller.service
   echo "Kubernetes started. Waiting for the applications (up to 10 minutes)..."
   local end=$((SECONDS + 600)) pods waiting="the Kubernetes API"

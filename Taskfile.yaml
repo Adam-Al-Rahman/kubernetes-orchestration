@@ -5,12 +5,13 @@ vars:
   # The node's address and login are written down once, in k0sctl.yaml.
   NODE_ENV:
     sh: |
-      value() { sed -n "s/^ *$1: *//p" '{{.CONFIG}}' | head -n 1; }
+      # klab writes some values in quotes.
+      value() { sed -n "s/^ *$1: *//p" '{{.CONFIG}}' 2>/dev/null | head -n 1 | tr -d '"'; }
       printf 'NODE_IP=%s SSH_HOST=%s SSH_USER=%s SSH_KEY=%s' "$(value privateAddress)" "$(value address)" "$(value user)" "$(value keyPath)"
   # klab keeps its version-matched kubectl outside PATH; fall back to PATH.
   KUBECTL_DIR:
     sh: |
-      version=$(sed -n 's/^    version: \(v[0-9.]*\)+k0s.*/\1/p' '{{.CONFIG}}')
+      version=$(sed -n 's/^    version: \(v[0-9.]*\)+k0s.*/\1/p' '{{.CONFIG}}' 2>/dev/null || true)
       printf '%s' "${KLAB_DATA_DIR:-$HOME/.local/share/klab}/tools/kubectl/$version"
   KUBECTL:
     sh: if [ -x '{{.KUBECTL_DIR}}/kubectl' ]; then printf '%s' '{{.KUBECTL_DIR}}/kubectl'; else printf kubectl; fi
@@ -26,10 +27,15 @@ tasks:
     cmds:
       - task --list-all
 
-  security-material:
-    desc: Generate local-only API-server encryption key material
+  up:
+    desc: Build the platform on this machine, or bring it up to date (the same as ./up)
     cmds:
-      - bash ./scripts/generate-security-material.sh
+      - ./up {{.CLI_ARGS}}
+
+  bootstrap:
+    desc: Apply only the cluster itself (k0sctl.yaml); ./up does this when it changed
+    cmds:
+      - klab --config {{.CONFIG}} cluster bootstrap {{.CLI_ARGS}}
 
   validate:
     desc: Check the configuration, manifests and scripts, and that no secret would be published
@@ -41,13 +47,6 @@ tasks:
     cmds:
       - task validate
       - klab --config {{.CONFIG}} cluster bootstrap --dry-run
-
-  bootstrap:
-    desc: Provision the host and bootstrap k0s through klab
-    cmds:
-      - task validate
-      - '{{.NODE_ENV}} bash ./scripts/preflight-wsl.sh'
-      - klab --config {{.CONFIG}} cluster bootstrap {{.CLI_ARGS}}
 
   start:
     desc: Start the whole platform and wait until every application is ready
@@ -81,17 +80,6 @@ tasks:
     desc: Stop the dashboard
     cmds:
       - bash ./scripts/dashboard.sh stop
-
-  tools:
-    desc: Install pinned kubeseal client (klab manages k0sctl and kubectl)
-    cmds:
-      - bash ./scripts/install-kubeseal.sh
-
-  seal-bootstrap:
-    desc: Generate and seal Infisical bootstrap credentials; commit only the sealed output
-    cmds:
-      - task tools
-      - PATH="{{.KUBECTL_DIR}}:$PATH" bash ./scripts/seal-bootstrap.sh
 
   show-admin:
     desc: Print generated Infisical admin credentials from the Kubernetes Secret
@@ -134,18 +122,6 @@ tasks:
       - '"{{.KUBECTL}}" get helmreleases -A'
       - '"{{.KUBECTL}}" get infisicalstaticsecrets -n infisical-operator'
       - '"{{.KUBECTL}}" get clusters.postgresql.cnpg.io -A'
-
-  https-authority:
-    desc: Create this platform's certificate authority, once; commit the sealed result
-    cmds:
-      - task tools
-      - KUBECTL="{{.KUBECTL}}" bash ./scripts/https.sh authority
-
-  postgres-authority:
-    desc: Create the certificate authority of the application database, once; commit the results
-    cmds:
-      - task tools
-      - KUBECTL="{{.KUBECTL}}" bash ./scripts/postgres-authority.sh
 
   https-install:
     desc: Open https://git, secrets, storage and grafana.platform.localhost on this computer
@@ -248,25 +224,14 @@ tasks:
     cmds:
       - '{{.NODE_ENV}} bash ./scripts/node-diagnose.sh firewall-check'
 
-  backup-key:
-    desc: Back up the Sealed Secrets private keys to .secrets/
-    cmds:
-      - PATH="{{.KUBECTL_DIR}}:$PATH" bash ./scripts/sealed-secrets-key.sh backup
-
-  restore-key:
-    desc: Restore the Sealed Secrets private keys into a rebuilt cluster
-    cmds:
-      - PATH="{{.KUBECTL_DIR}}:$PATH" bash ./scripts/sealed-secrets-key.sh restore
-
   backup-install:
-    desc: 'Install automatic backups on this node. Usage: task backup-install COPY=/path/on/another/drive'
+    desc: 'Choose where the second copy of the backups goes. Usage: task backup-install COPY=/path/on/another/drive'
     cmds:
       - BACKUP_COPY='{{.COPY}}' bash ./scripts/install-backup.sh
 
   backup:
     desc: Back up everything now (also runs every 6 hours)
     cmds:
-      - task: backup-key
       - sudo systemctl start platform-backup.service
       - journalctl -u platform-backup.service -n 3 --no-pager -o cat
 

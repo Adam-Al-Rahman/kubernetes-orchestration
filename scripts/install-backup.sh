@@ -6,8 +6,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASSWORD="$ROOT/.secrets/backup-password.txt"
 COPY="${BACKUP_COPY:-}"
+CONFIG=/etc/platform-backup/config.json
 
-command -v restic >/dev/null || sudo apt-get install -y -q restic
+command -v restic >/dev/null || { echo "restic is not installed. Run: ./up" >&2; exit 1; }
+# Without a new choice, the second copy stays where it is.
+if [[ -z "$COPY" ]] && sudo test -f "$CONFIG"; then COPY="$(sudo cat "$CONFIG" | jq -r '.copy // ""')"; fi
 umask 077
 mkdir -p "$ROOT/.secrets"
 [[ -s "$PASSWORD" ]] || openssl rand -base64 32 > "$PASSWORD"
@@ -20,8 +23,8 @@ if [[ -n "$COPY" ]]; then
 fi
 sudo install -d -m 700 /etc/platform-backup
 sudo install -m 600 "$PASSWORD" /etc/platform-backup/password
-python3 -I -c 'import json, sys; r, c, m = sys.argv[1:]; print(json.dumps({"repository": "/var/backups/platform-lab", "secrets": r + "/.secrets", "copy": c, "copy_mount": m}))' \
-  "$ROOT" "$COPY" "$MOUNT" | sudo tee /etc/platform-backup/config.json >/dev/null
+python3 -I -c 'import json, sys; r, c, m = sys.argv[1:]; print(json.dumps({"repository": "/var/backups/platform-lab", "secrets": r + "/.secrets", "machine": [r + "/k0sctl.yaml", r + "/.klab/k0sctl.template.yaml"], "copy": c, "copy_mount": m}))' \
+  "$ROOT" "$COPY" "$MOUNT" | sudo tee "$CONFIG" >/dev/null
 # Root runs its own copy, so that editing the project cannot change what root runs.
 sudo install -D -m 755 "$ROOT/scripts/platform-backup.py" /usr/local/libexec/platform-backup
 
@@ -60,5 +63,7 @@ Persistent=true
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now platform-backup.timer platform-restore-test.timer
+# They start with the computer only when Kubernetes does.
+if systemctl is-enabled -q k0scontroller.service; then sudo systemctl enable -q platform-backup.timer platform-restore-test.timer; fi
+sudo systemctl start platform-backup.timer platform-restore-test.timer
 echo "Backups run every 6 hours. Copy $PASSWORD off this machine: without it no backup can be opened."

@@ -5,7 +5,6 @@ PASS  tested just now        FAIL  broken, fix it
 GAP   known to be missing before this is production level
 Creates a temporary namespace, repository and bucket, and removes them.
 Credentials are read from the cluster and never printed.
-VERIFY_SKIP holds the names of checks this machine cannot pass, separated by commas.
 """
 import base64, contextlib, datetime, hashlib, hmac, json, os, secrets, socket, ssl, subprocess, sys, time
 import urllib.error, urllib.request
@@ -13,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
-CA = "cluster/monitoring/config/ca.crt"  # the platform's own certificate authority
+CA = ".secrets/platform-ca.crt"  # the platform's own certificate authority
 RUN = "verify-" + secrets.token_hex(3)
 
 
@@ -108,7 +107,9 @@ def check_cluster():
     info = nodes[0]["status"]["nodeInfo"]
     yield "k0s and CRI-O run the node", "k0s" in info["kubeletVersion"] and "cri-o" in info["containerRuntimeVersion"], \
         f"{info['kubeletVersion']}, {info['containerRuntimeVersion']}"
-    yield "GPU is offered to containers", any(int(n["status"]["allocatable"].get("nvidia.com/gpu", 0)) for n in nodes), ""
+    gpus = [n for n in nodes if n["metadata"]["labels"].get("nvidia.com/gpu.present") == "true"]
+    if gpus:
+        yield "GPU is offered to containers", all(int(n["status"]["allocatable"].get("nvidia.com/gpu", 0)) for n in gpus), ""
     health = run(KUBECTL, "-n", "kube-system", "exec", "ds/cilium", "-c", "cilium-agent", "--", "cilium-dbg", "status", "--brief")
     yield "Cilium networking is healthy", health.stdout.strip() == "OK", health.stdout.strip()[-100:]
     bad = [p["metadata"]["name"] for p in items("pods", "-A") if p["status"]["phase"] != "Succeeded" and not stopped_by_shutdown(p)
@@ -185,6 +186,8 @@ def check_monitoring():
     basic = {"Authorization": "Basic " + base64.b64encode(f"{login['username']}:{login['password']}".encode()).decode()}
     code, body = site("grafana", "/api/datasources/proxy/uid/metrics/api/v1/query?query=count(up)", basic)
     yield "Grafana shows live measurements", code == 200 and bool(json.loads(body)["data"]["result"]), str(code)
+    if not os.path.exists("/mnt/c/Windows"):
+        return
     timer = run("systemctl", "is-active", "platform-alerts.timer").stdout.strip()
     last = run("systemctl", "show", "-P", "Result", "platform-alerts.service").stdout.strip()
     yield "alerts are passed on to Windows", (timer, last) == ("active", "success"), "run: task alerts-install"
@@ -310,20 +313,26 @@ def check_rustfs():
             s3("DELETE", f"/{RUN}")
 
 
-def check_backups():
+def backup_status():
     try:
         with open("/var/lib/platform-backup/status.json") as file:
-            status = json.load(file)
+            return json.load(file)
     except FileNotFoundError:
-        status = {}
+        return {}
+
+
+def check_backups():
+    status = backup_status()
+    last = run("systemctl", "show", "-P", "Result", "platform-backup.service").stdout.strip()
 
     def age(stamp):
         if not stamp:
             return float("inf")
         return (datetime.datetime.now(datetime.UTC) - datetime.datetime.fromisoformat(stamp)).total_seconds() / 3600
     # Allows for a computer that is off at night.
-    yield "a backup was made in the last 24 hours", age(status.get("backup")) < 24, "run: task backup"
-    yield "a second copy was made in the last 24 hours", age(status.get("copy")) < 24, "run: task backup"
+    yield "a backup was made in the last 24 hours", last == "success" and age(status.get("backup")) < 24, "run: task backup"
+    if "copy" in status:
+        yield "a second copy was made in the last 24 hours", age(status["copy"]) < 24, "run: task backup"
     yield "a restore was tested in the last 14 days", age(status.get("restore_test", {}).get("time")) < 336, "run: task backup-test"
 
 
@@ -372,13 +381,11 @@ def check_isolation():
 def gaps():
     if len(items("nodes")) < 3:
         yield "fewer than 3 nodes: if this machine stops, everything stops"
+    if "copy" not in backup_status():
+        yield "backups are on the same disk as the platform; run: task backup-install COPY=/path/on/another/drive"
     yield "database restores go back to the last backup (up to 6 hours), not to any moment"
     yield "alerts appear on this computer only: nobody is told when it is off or you are away"
     yield "logs are not kept centrally: they are lost when a pod is replaced"
-
-
-def skipped(name):
-    return name in os.environ.get("VERIFY_SKIP", "").split(",")
 
 
 def collect(check):
@@ -397,7 +404,7 @@ def wait(seconds=300):
     while True:
         with ThreadPoolExecutor(3) as pool:
             results = [r for found in pool.map(collect, (check_flux, check_https, check_monitoring)) for r in found]
-        bad = [f"{name} ({detail})" if detail else name for name, ok, detail in results if not ok and not skipped(name)]
+        bad = [f"{name} ({detail})" if detail else name for name, ok, detail in results if not ok]
         good = 0 if bad else good + 1
         if good == 2:
             return
@@ -414,9 +421,6 @@ def main():
         for check, results in zip(checks, pool.map(collect, checks), strict=True):
             print(f"\n{check.__name__[6:]}")
             for name, ok, detail in results:
-                if skipped(name):
-                    print(f"  SKIP  {name}")
-                    continue
                 total, failed = total + 1, failed + (not ok)
                 print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f" ({detail})" if detail and not ok else ""))
     missing = list(gaps())
