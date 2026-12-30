@@ -40,6 +40,8 @@ case "${1:-}" in
 Description=Platform HTTPS, this computer only
 [Socket]
 ListenStream=127.0.0.1:443
+# CRI-O finds Forgejo's container images through this file only, and WSL writes it again at every start.
+ExecStartPost=/bin/sh -c 'grep -q "git.platform.localhost" /etc/hosts || echo "127.0.0.1 git.platform.localhost" >> /etc/hosts'
 [Install]
 WantedBy=sockets.target
 EOF
@@ -61,7 +63,9 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 MemoryMax=64M
 EOF
     sudo systemctl daemon-reload
-    sudo systemctl enable --now platform-https.socket
+    # Restarted, because a running socket keeps its old settings. Its service stops with it.
+    sudo systemctl enable platform-https.socket
+    sudo systemctl restart platform-https.socket
     # Kubernetes and Podman may then use container images from Forgejo.
     sudo install -D -m 644 "$CERT" /etc/containers/certs.d/git.platform.localhost/ca.crt
     echo "Listening on https://*.platform.localhost (this computer only)."
