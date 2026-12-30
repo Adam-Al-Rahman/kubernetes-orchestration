@@ -37,8 +37,6 @@ jobs:
       - name: Build the platform from nothing and test it
         run: |
           mkdir backup
-          # TEMPORARY, remove before merging: only the restore
-          sed -i '/^step "Again/,/^step "Go back/{/^step "Go back/!d}' tests/rebuild.sh
           bash tests/rebuild.sh images.txt backup/platform.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

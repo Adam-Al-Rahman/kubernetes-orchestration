@@ -25,5 +25,5 @@ if [[ -n "$check" ]] || ((result)); then
 fi
 KUBECTL="$KUBECTL" bash "$ROOT/scripts/platform.sh" start
 cd "$ROOT"
-task verify
 task backup
+task verify
