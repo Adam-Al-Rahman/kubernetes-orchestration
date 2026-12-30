@@ -29,5 +29,10 @@ EOF
 sudo systemctl daemon-reload
 if systemctl is-enabled -q k0scontroller.service; then sudo systemctl enable -q platform-alerts.timer; fi
 sudo systemctl start platform-alerts.timer
-/usr/bin/python3 -I /usr/local/libexec/platform-alert-notify --test
-echo "Alerts now appear as Windows notifications."
+if /usr/bin/python3 -I /usr/local/libexec/platform-alert-notify --test 2>/dev/null; then
+  echo "Alerts now appear as Windows notifications."
+else
+  # The rest of the platform does not depend on this. `task verify` reports it too.
+  echo "WARNING: installed, but Windows does not show notifications now." >&2
+  echo "WSL may have lost its connection to Windows. In Windows run: wsl --shutdown, then here: task start" >&2
+fi
