@@ -7,8 +7,25 @@ IMAGES="$(realpath "$1")" BACKUP="$(realpath "$2")"
 # shellcheck source=tests/machine.sh
 . "$(dirname "${BASH_SOURCE[0]}")/machine.sh"
 
+# Infisical prepares its database at its first start. Stop it halfway: ./up has to manage that.
+interrupt() {
+  local sql="k -n infisical exec postgres-1 -c postgres -- psql -XAt -d infisical -c" done_
+  for _ in $(seq 9000); do
+    done_="$($sql 'select count(*) from infisical_migrations' 2>/dev/null || true)"
+    if [ "${done_:-0}" -ge 50 ]; then
+      k -n infisical delete pod -l component=infisical --grace-period=0 --force
+      echo "stopped after $done_ steps, lock $($sql 'select is_locked from infisical_migrations_lock')"
+      return
+    fi
+    sleep 0.2
+  done
+}
+interrupt > "$WORK/interrupted" 2>&1 &
+
 step "Build everything: ./up"
 ./up --copy /mnt/copy/platform
+cat "$WORK/interrupted"
+grep -q 'lock 1$' "$WORK/interrupted"
 [ -z "$(git status --porcelain)" ] || { echo "./up changed files that are in Git:"; git status --short; exit 1; }
 
 step "Again: nothing may change"

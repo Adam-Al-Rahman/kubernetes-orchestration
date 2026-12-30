@@ -16,6 +16,10 @@ diagnose() {
   k get kustomizations,helmreleases -A
   k get pods -A -o wide | grep -vE ' (Running|Completed) '
   k get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -n 40
+  cat "$WORK/interrupted" 2>/dev/null
+  k -n infisical get pods
+  # Without its long lines, which may contain more than the message.
+  k -n infisical logs deploy/infisical-infisical-standalone-infisical --tail=30 | cut -c1-300
   sudo journalctl -u k0scontroller -u crio --no-pager -n 40 | cut -c1-300
   df -h /
   free -h
