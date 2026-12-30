@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
+
 ## 0.1.0 - 2026-12-30
 
 First release in this repository.

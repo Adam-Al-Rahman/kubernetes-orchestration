@@ -344,6 +344,21 @@ def collect(check):
     return results
 
 
+def wait(seconds=300):
+    """After a start: wait for what needs longer than the pods. Twice in a row, because old results stay visible for a moment."""
+    end, good = time.monotonic() + seconds, 0
+    while True:
+        with ThreadPoolExecutor(3) as pool:
+            results = [r for found in pool.map(collect, (check_flux, check_https, check_monitoring)) for r in found]
+        bad = [f"{name} ({detail})" if detail else name for name, ok, detail in results if not ok]
+        good = 0 if bad else good + 1
+        if good == 2:
+            return
+        if time.monotonic() > end:
+            sys.exit("Not working yet:\n  " + "\n  ".join(bad))
+        time.sleep(5)
+
+
 def main():
     checks = (check_klab, check_cluster, check_flux, check_exposure, check_https, check_monitoring, check_secrets, check_databases,
               check_forgejo, check_rustfs, check_isolation, check_backups)
@@ -364,4 +379,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--wait"]:
+        wait()
+    else:
+        main()

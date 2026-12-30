@@ -35,6 +35,20 @@ Change `url` and `path` under `sync` in `k0sctl.yaml` in two separate steps, and
 
 Run `task verify` after every change and every restart. It takes about a minute. `PASS` was tested just now, `FAIL` is broken, and `GAP` is something still missing for production.
 
+## Turn the platform on and off
+
+`task stop` stops everything: the dashboard, Kubernetes, the applications, and then the databases, which get time to close and are never forced. The data stays on disk. The container runtime (CRI-O) stays on without containers; do not stop it by hand, or the next start takes more than ten minutes. Backups and alerts are paused too, so run `task backup` first if you plan to leave it off.
+
+`task start` starts it again and returns when the applications, Flux, the websites and monitoring all work.
+
+Neither changes what happens when WSL starts. To choose that, use `enable` or `disable`:
+
+```bash
+sudo systemctl enable crio k0scontroller platform-https.socket platform-alerts.timer platform-backup.timer platform-restore-test.timer
+```
+
+`task bootstrap` and `klab cluster apply` may turn automatic start on again.
+
 ## See the cluster in a browser
 
 `task dashboard` starts [KubeGlass](https://kubeglass.com) at `http://localhost:8090`; `task dashboard-stop` ends it. It runs in a Podman container, can be reached only from this computer, and uses a login that can see everything except Secrets and change nothing.
@@ -73,6 +87,8 @@ To also get e-mail or chat messages, add a receiver to `cluster/monitoring/confi
 task validate
 task dry-run
 task bootstrap
+task start
+task stop
 task status
 task flux-status
 task reconcile
