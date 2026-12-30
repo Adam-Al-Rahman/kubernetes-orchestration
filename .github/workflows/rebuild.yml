@@ -2,7 +2,7 @@ name: Rebuild
 
 on:
   push:
-    branches: [main, rebuild-test]
+    branches: [main]
     paths-ignore: ['docs/**', '**.md']
   pull_request:
     paths-ignore: ['docs/**', '**.md']
@@ -34,8 +34,6 @@ jobs:
           fetch-depth: 0
       - name: Make room for the images
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-      - name: Build the klab under test
-        run: cargo install --locked --root ~/.local --git https://github.com/Adam-Al-Rahman/klab --branch cluster-init
       - name: Build the platform from nothing and test it
         run: bash tests/rebuild.sh images.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
