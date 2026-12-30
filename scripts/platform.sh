@@ -57,6 +57,8 @@ signal() { # SIGNAL ID...
 start() {
   installed k0scontroller.service || { echo "Kubernetes is not installed here. Run: ./up" >&2; exit 1; }
   sudo systemctl start crio.service k0scontroller.service
+  # Before the wait: images on Forgejo are fetched through it, so some applications cannot start without it.
+  if installed platform-https.socket; then sudo systemctl start platform-https.socket; fi
   echo "Kubernetes started. Waiting for the applications (up to 10 minutes)..."
   local end=$((SECONDS + 600)) pods waiting="the Kubernetes API"
   while :; do
@@ -81,7 +83,7 @@ start() {
   done
   # After the applications, so that starting up does not raise alerts.
   local unit
-  for unit in platform-https.socket "${TIMERS[@]}"; do
+  for unit in "${TIMERS[@]}"; do
     if installed "$unit"; then sudo systemctl start "$unit"; fi
   done
   echo "Applications are ready. Waiting for Flux, the websites and monitoring (up to 5 minutes)..."

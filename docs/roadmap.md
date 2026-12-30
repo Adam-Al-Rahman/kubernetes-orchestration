@@ -13,7 +13,7 @@ GitHub builds the whole platform from nothing with `./up`, on Intel/AMD and ARM 
 ## Not tested
 
 - HTTPS and monitoring after a restart of WSL. `task stop` and `task start` are tested.
-- Rebuilding the control plane from its backup, or moving all data to another machine.
+- Rebuilding the control plane from its backup, or restoring onto a machine with another version of the platform.
 - `./up` on other Linux distributions than Ubuntu. klab's own tests do cover preparing Debian, Fedora, openSUSE and Arch.
 - `./up` on a new machine with a GPU.
 - More than one machine in this cluster.

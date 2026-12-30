@@ -179,8 +179,14 @@ def check_https():
 
 def check_monitoring():
     with forward("monitoring", "svc/victoria-metrics", 8428) as host:
-        targets = json.loads(http("GET", f"http://{host}/api/v1/targets?state=active")[1])["data"]["activeTargets"]
-    down = [t["labels"]["job"] for t in targets if t["health"] != "up"]
+        # Each source is asked once per interval, so the last answer may be from the middle of a restart.
+        for attempt in range(10):
+            targets = json.loads(http("GET", f"http://{host}/api/v1/targets?state=active")[1])["data"]["activeTargets"]
+            down = [t["labels"]["job"] for t in targets if t["health"] != "up"]
+            if targets and not down:
+                break
+            if attempt < 9:
+                time.sleep(10)
     yield "every measurement source answers", bool(targets) and not down, ", ".join(down)
     with forward("monitoring", "svc/vmalert", 8880) as host:
         groups = json.loads(http("GET", f"http://{host}/api/v1/rules")[1])["data"]["groups"]
@@ -302,9 +308,26 @@ def check_backends():
     yield "Medusa's Valkey refuses clients without the password", "NOAUTH" in ping.stdout + ping.stderr, ""
     yield "Convex refuses changes without the admin key", \
         http("GET", "https://convex.platform.localhost/api/v1/list_environment_variables", ca=CA)[0] in (400, 401, 403), ""
-    if items("deployments", "-n", "commerce"):
+    if any(d["metadata"]["name"] == "medusa" for d in items("deployments", "-n", "commerce")):
         yield "Medusa works, and its admin API needs a login", \
             (site("shop", "/health")[0], site("shop", "/admin/products")[0]) == (200, 401), ""
+
+
+def storage(host, keys, method, path, body=b""):
+    """One signed request to RustFS."""
+    stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+    digest, scope = hashlib.sha256(body).hexdigest(), f"{stamp[:8]}/us-east-1/s3/aws4_request"
+    names = "host;x-amz-content-sha256;x-amz-date"
+    canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{digest}\nx-amz-date:{stamp}\n\n{names}\n{digest}"
+    key = ("AWS4" + keys[1]).encode()
+    for part in scope.split("/"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
+    signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+    return http(method, f"http://{host}{path}", body or None, {
+        "x-amz-date": stamp, "x-amz-content-sha256": digest, "Content-Type": "application/octet-stream",
+        "Authorization": f"AWS4-HMAC-SHA256 Credential={keys[0]}/{scope}, "
+                         f"SignedHeaders={names}, Signature={signature}"})
 
 
 def check_rustfs():
@@ -314,19 +337,7 @@ def check_rustfs():
     medusa = (medusa["accessKey"], medusa["secretKey"])
     with forward("rustfs", "svc/rustfs-svc", 9000) as host:
         def s3(method, path, body=b"", keys=root):
-            stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
-            digest, scope = hashlib.sha256(body).hexdigest(), f"{stamp[:8]}/us-east-1/s3/aws4_request"
-            names = "host;x-amz-content-sha256;x-amz-date"
-            canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{digest}\nx-amz-date:{stamp}\n\n{names}\n{digest}"
-            key = ("AWS4" + keys[1]).encode()
-            for part in scope.split("/"):
-                key = hmac.new(key, part.encode(), hashlib.sha256).digest()
-            text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
-            signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
-            return http(method, f"http://{host}{path}", body or None, {
-                "x-amz-date": stamp, "x-amz-content-sha256": digest, "Content-Type": "application/octet-stream",
-                "Authorization": f"AWS4-HMAC-SHA256 Credential={keys[0]}/{scope}, "
-                                 f"SignedHeaders={names}, Signature={signature}"})
+            return storage(host, keys, method, path, body)
         data = os.urandom(1_000_000)
         try:
             s3("PUT", f"/{RUN}")

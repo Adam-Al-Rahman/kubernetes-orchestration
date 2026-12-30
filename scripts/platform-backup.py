@@ -6,7 +6,7 @@
 
 Runs as root from systemd timers; `task backup-install` installs it.
 """
-import contextlib, datetime, fcntl, json, os, pathlib, secrets, shutil, sqlite3, subprocess, sys, tempfile
+import contextlib, datetime, fcntl, json, os, pathlib, platform, secrets, shutil, sqlite3, subprocess, sys, tempfile
 
 CONFIG = json.loads(pathlib.Path("/etc/platform-backup/config.json").read_text())
 STATE = pathlib.Path("/var/lib/platform-backup")
@@ -74,7 +74,9 @@ def dump_databases():
         inside = (*KUBECTL, "-n", namespace, "exec", primary, "-c", "postgres", "--")
         names = output(*inside, "psql", "-Atc",
                        "select datname from pg_database where not datistemplate and datname <> 'postgres'").split()
-        for name in names:
+        if any(name.startswith("restore_old_") for name in names):
+            raise RuntimeError("a restore stopped halfway; run it again first")
+        for name in (n for n in names if not n.startswith("restore_new_")):
             with open(STAGING / f"{namespace}.{primary}.{name}.dump", "wb") as file:
                 run(*inside, "pg_dump", "-Fc", name, stdout=file)
 
@@ -88,7 +90,39 @@ def volumes():
     return paths
 
 
+def missing_keys(folder):
+    return [name for name in ("infisical-recovery.txt", "infisical-admin-token") if not (pathlib.Path(folder) / name).is_file()]
+
+
+def connections():
+    """How Flux reaches the projects that keep their code on Forgejo. Nothing on GitHub contains this."""
+    found = []
+    for kustomization in objects("kustomizations.kustomize.toolkit.fluxcd.io", "-A"):
+        namespace, spec = kustomization["metadata"]["namespace"], kustomization["spec"]
+        if namespace == "flux-system":
+            continue
+        sources = [s for s in objects("gitrepositories.source.toolkit.fluxcd.io", "-n", namespace)
+                   if s["metadata"]["name"] == spec["sourceRef"]["name"]]
+        logins = {s["spec"].get("secretRef", {}).get("name") for s in sources}
+        found += [s for s in objects("secrets", "-n", namespace)
+                  if s["metadata"]["name"] in logins or s["type"] == "kubernetes.io/dockerconfigjson"]
+        found += [a for a in objects("serviceaccounts", "-n", namespace) if a["metadata"]["name"] == spec.get("serviceAccountName")]
+        found += [r for r in objects("roles,rolebindings", "-n", namespace)
+                  if "kustomize.toolkit.fluxcd.io/name" not in r["metadata"].get("labels", {})]
+        found += [*sources, kustomization]
+    for item in found:
+        item["metadata"] = {k: item["metadata"][k] for k in ("name", "namespace")}
+        item.pop("status", None)
+        item.get("spec", {}).pop("suspend", None)
+    unique = {(i["kind"], i["metadata"]["namespace"], i["metadata"]["name"]): i for i in found}
+    return {"machine": platform.machine(), "objects": list(unique.values())}
+
+
 def backup():
+    # restic only warns about a missing folder. Without the keys in this one, the passwords in the backup cannot be read.
+    if missing := missing_keys(CONFIG["secrets"]):
+        raise RuntimeError(f"{CONFIG['secrets']} lacks {', '.join(missing)}. A folder in /tmp cannot be backed up; "
+                           "after moving the project, run: ./up")
     shutil.rmtree(STAGING, ignore_errors=True)
     STAGING.mkdir(mode=0o700, parents=True)
     try:
@@ -101,6 +135,7 @@ def backup():
             source.backup(target)
         run("/usr/local/bin/k0s", "backup", f"--save-path={STAGING}", stdout=subprocess.DEVNULL)
         (STAGING / "volumes.json").write_text(json.dumps({k: str(v) for k, v in paths.items()}))
+        (STAGING / "connections.json").write_text(json.dumps(connections()))
         ensure_repository(CONFIG["repository"])
         restic("backup", "--quiet", "--tag", "platform", STAGING, forgejo, paths["rustfs/rustfs-data"],
                *(path for claim, path in paths.items() if claim.endswith("/data-valkey-0")), "/etc/k0s", CONFIG["secrets"],
@@ -132,6 +167,9 @@ def restore_test():
     with tempfile.TemporaryDirectory(dir=STATE) as directory:
         restic("restore", "latest", "--tag", "platform", "--target", directory, repo=repo)
         root = pathlib.Path(directory)
+        keys = [p.parent for p in root.rglob("infisical-recovery.txt")]
+        if len(keys) != 1 or missing_keys(keys[0]):
+            raise RuntimeError("the keys of Infisical are missing")
         staging = root / STAGING.relative_to("/")
         forgejo = root / json.loads((staging / "volumes.json").read_text())["forgejo/gitea-shared-storage"].lstrip("/")
         with contextlib.closing(sqlite3.connect(staging / "forgejo.db")) as database:

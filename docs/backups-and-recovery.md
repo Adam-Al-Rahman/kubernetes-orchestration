@@ -36,16 +36,35 @@ restic restore latest --target /tmp/restored
 
 Database dumps are in `var/lib/platform-backup/staging/`, named `<namespace>.<instance>.<database>.dump`; load one with `pg_restore --no-owner`. `volumes.json` in the same folder tells which volume belongs to which service.
 
-## Restore order
+## Restore everything
 
-1. Put `.secrets/` from the backup back into the project folder before anything else. A new cluster made with it uses the same encryption key, passwords and certificates.
-2. Restore PostgreSQL and Valkey data before starting Infisical.
-3. Run `task infisical-setup`. It refreshes the cluster credentials that Infisical uses. If the Infisical database was not restored, first delete `.secrets/infisical-admin-token`, which belongs to the lost database.
-4. Restore the volumes of the applications, then let Flux continue.
+`task restore` brings back the databases, Git repositories, container images, files, and all passwords in Infisical, and connects your projects on Forgejo to Flux again.
 
-Never generate a new encryption key to replace a lost key for existing etcd contents. A new key cannot decrypt old values.
+**On a new machine** you need the folder with the backups and `backup-password.txt`:
 
-This is manual work, and moving all data to another machine this way has not been tested as a whole. The weekly restore test proves that the backups themselves are complete and readable.
+```bash
+git clone https://github.com/Adam-Al-Rahman/kubernetes-orchestration.git kubernetes-lab
+cd kubernetes-lab
+./up
+task restore FROM=/path/to/platform-lab-backups PASSWORD_FILE=/path/to/backup-password.txt
+```
+
+**On the same machine**, to undo a mistake:
+
+```bash
+task backups                    # list them
+task restore SNAPSHOT=<id>      # without SNAPSHOT: the newest
+```
+
+- Add `CHECK=1` to only test that a backup can be loaded here. That changes nothing.
+- It replaces **all** data, asks before it does, and first backs up what it replaces. The applications are off for a few minutes.
+- The backup is unpacked and its databases are loaded next to the current ones first. Until that has worked, nothing is replaced.
+- If it stops later, solve what it says and run the command that it prints.
+- The machine keeps its own certificates, Kubernetes keys and backup password. Run `task https-trust` on a new machine.
+- Your projects' images only run on the same kind of processor. On another kind, run `task connect` and `task release` in the project's folder.
+- Measurements and logs are not in the backup.
+
+GitHub tests this for every change: it fills one machine with data and restores it on two other, empty ones.
 
 ## Applications are gone, but their volumes are not
 

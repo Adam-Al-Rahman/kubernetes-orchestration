@@ -35,12 +35,44 @@ jobs:
       - name: Make room for the images
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Build the platform from nothing and test it
-        run: bash tests/rebuild.sh images.txt
+        run: |
+          mkdir backup
+          bash tests/rebuild.sh images.txt backup/platform.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: images-${{ matrix.runner }}
           path: images.txt
           retention-days: 7
+      # Contains nothing but the test data of this throwaway machine, so its password may go along.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.runner == 'ubuntu-24.04'
+        with:
+          name: backup
+          path: backup/
+          retention-days: 1
+
+  # Another empty machine gets the data of the first one; the ARM machine that of an Intel/AMD one.
+  restore:
+    needs: rebuild
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backup
+          path: backup
+      - name: Make room for the images
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Bring the data of the first machine to this one
+        run: bash tests/restore.sh backup
 
   scan:
     needs: rebuild
