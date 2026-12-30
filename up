@@ -44,7 +44,7 @@ free="$(df -BG --output=avail / | tail -n 1 | tr -dc 0-9)"
 
 step "Install what is missing"
 install_packages() { # one name for each family: apt, dnf, zypper, pacman
-  local apt="$1" dnf="$2" zypper="$3" pacman="$4"
+  local apt="$1" dnf="${2:-}" zypper="${3:-}" pacman="${4:-}"
   if command -v apt-get >/dev/null; then
     sudo apt-get update -q >/dev/null && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$apt" >/dev/null
   elif command -v dnf >/dev/null; then sudo dnf install -y -q "$dnf"
@@ -76,7 +76,11 @@ if ! [[ -x /usr/sbin/sshd || -x /usr/bin/sshd ]]; then
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Python 3.11 or newer is needed."
 # Lets every program find *.localhost names; browsers and curl already do.
-getent hosts git.platform.localhost >/dev/null || install_packages libnss-myhostname systemd-libs libnss_myhostname2 systemd-libs || true
+if ! getent hosts git.platform.localhost >/dev/null; then
+  if command -v apt-get >/dev/null; then install_packages libnss-myhostname; fi
+  getent hosts git.platform.localhost >/dev/null ||
+    sed -n 's/^\([a-z-]*\.platform\.localhost\).*/127.0.0.1 \1/p' cluster/gateway/Caddyfile | sort -u | sudo tee -a /etc/hosts >/dev/null
+fi
 
 download() { # URL SHA256 FILE
   curl -fsSL --retry 5 -o "$3" "$1"
@@ -207,7 +211,8 @@ if [[ -n "$COPY" || -z "$age" || $(date -d "$age" +%s) -lt $(date -d '-20 hours'
 fi
 
 step "Test everything"
-python3 -I scripts/verify.py --wait
+# A changed setting restarts parts of Kubernetes. This waits until everything is ready again.
+bash scripts/platform.sh start
 task verify
 
 cat <<'TEXT'

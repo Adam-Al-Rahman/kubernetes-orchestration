@@ -256,9 +256,13 @@ def check_backends():
             "-c", "postgres", "--", "psql")
     bad = [d["metadata"]["name"] for d in items("databases.postgresql.cnpg.io", "-A") if not d.get("status", {}).get("applied")]
     yield "every application database exists", not bad, ", ".join(bad)
-    links = kubectl(*psql, "-Atc", "select distinct ssl from pg_stat_ssl join pg_stat_activity using (pid) "
+    # Convex closes unused connections, so first ask it for something that it must read from the database.
+    key = kubectl("-n", "convex", "exec", "deploy/convex", "-c", "convex", "--", "./generate_admin_key.sh").split()[-1]
+    code = http("GET", "https://convex.platform.localhost/api/list_snapshot?format=json", headers={"Authorization": f"Convex {key}"}, ca=CA)[0]
+    links = kubectl(*psql, "-Atc", "select distinct usename, ssl from pg_stat_ssl join pg_stat_activity using (pid) "
                     "where usename in ('convex', 'medusa')").split()
-    yield "Convex is connected to PostgreSQL, encrypted", links == ["t"], ""
+    yield "Convex reads its data from PostgreSQL, encrypted", \
+        code == 200 and "convex|t" in links and not any(link.endswith("|f") for link in links), f"{code} {links}"
     entered = []
     for user, database in (("medusa", "convex"), ("convex", "shop"), ("medusa", "app"), ("convex", "app")):
         # The server refuses before it asks for a password, so none is needed here.
