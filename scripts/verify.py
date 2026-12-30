@@ -195,11 +195,22 @@ def check_monitoring():
     basic = {"Authorization": "Basic " + base64.b64encode(f"{login['username']}:{login['password']}".encode()).decode()}
     code, body = site("grafana", "/api/datasources/proxy/uid/metrics/api/v1/query?query=count(up)", basic)
     yield "Grafana shows live measurements", code == 200 and bool(json.loads(body)["data"]["result"]), str(code)
+
+
+def check_windows():
     if not os.path.exists("/mnt/c/Windows"):
         return
     timer = run("systemctl", "is-active", "platform-alerts.timer").stdout.strip()
     last = run("systemctl", "show", "-P", "Result", "platform-alerts.service").stdout.strip()
-    yield "alerts are passed on to Windows", (timer, last) == ("active", "success"), "run: task alerts-install"
+    yield "alerts are being watched for Windows", (timer, last) == ("active", "success"), "run: task alerts-install"
+    # The watcher succeeds as long as there is nothing to tell, so also ask Windows itself.
+    try:
+        answer = subprocess.run(["/mnt/c/Windows/System32/cmd.exe", "/c", "echo ready"], cwd="/mnt/c/Windows", stdin=subprocess.DEVNULL,
+                                text=True, capture_output=True, timeout=45, check=False).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        answer = ""
+    yield "Windows can show alerts", answer == "ready", \
+        "WSL cannot start Windows programs. In Windows run: wsl --shutdown, then here: task start"
 
 
 def check_secrets():
@@ -435,11 +446,13 @@ def wait(seconds=300):
 
 
 def main():
-    checks = (check_klab, check_cluster, check_flux, check_exposure, check_https, check_monitoring, check_secrets, check_databases,
+    checks = (check_klab, check_cluster, check_flux, check_exposure, check_https, check_monitoring, check_windows, check_secrets, check_databases,
               check_backends, check_forgejo, check_rustfs, check_isolation, check_backups)
     failed = total = 0
     with ThreadPoolExecutor(5) as pool:
         for check, results in zip(checks, pool.map(collect, checks), strict=True):
+            if not results:
+                continue
             print(f"\n{check.__name__[6:]}")
             for name, ok, detail in results:
                 total, failed = total + 1, failed + (not ok)
