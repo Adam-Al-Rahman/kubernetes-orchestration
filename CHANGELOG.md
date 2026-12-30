@@ -11,6 +11,7 @@ This project follows [semantic versioning](https://semver.org).
 - The application database may use 2 processors instead of half of one.
 - The first start works without waiting by hand: `validate`, `seal-bootstrap` and `reconcile` no longer fail while a new cluster is still being built.
 - Images can be pulled from Forgejo (`task https-install` installs its certificate).
+- Every change on `main`, and every Monday, GitHub builds the platform from nothing on an empty machine, tests it, restores its backup, and scans every image for known vulnerabilities. See `docs/operations.md`.
 - `task verify` also checks that SSH refuses passwords, and that a new application cannot reach the internet or this computer.
 
 ## 0.1.0 - 2026-12-30

@@ -28,6 +28,7 @@ k0sctl.yaml   machines, Kubernetes settings, and what must exist before Flux
 cluster/      everything Flux deploys, one folder per layer
 security/     API server audit and pod security settings
 scripts/      setup, backup and checks, started through `task`
+tests/        builds the platform from nothing on GitHub, and scans its images
 docs/         how it works and how to operate it
 ```
 

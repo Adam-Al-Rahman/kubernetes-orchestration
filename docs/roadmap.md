@@ -8,9 +8,11 @@ Updated on 30 December 2026.
 
 WSL was also restarted once, and all services came back. HTTPS and monitoring were added after that.
 
+GitHub builds the whole platform from nothing for every change and every week, see [operations.md](operations.md#the-rebuild-test).
+
 ## Not tested
 
-- HTTPS and monitoring after a restart.
+- HTTPS and monitoring after a restart of WSL. `task stop` and `task start` are tested.
 - Rebuilding the control plane from its backup.
 - More than one machine in this cluster. klab's own tests cover preparing other Linux distributions.
 

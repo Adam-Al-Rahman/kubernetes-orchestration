@@ -35,6 +35,16 @@ Change `url` and `path` under `sync` in `k0sctl.yaml` in two separate steps, and
 
 Run `task verify` after every change and every restart. It takes about a minute. `PASS` was tested just now, `FAIL` is broken, and `GAP` is something still missing for production.
 
+## The rebuild test
+
+`.github/workflows/rebuild.yml` follows the README on an empty GitHub machine: keys, cluster, passwords, Infisical, websites, backup, restore, `task verify`, `task stop` and `task start`. It runs for every change of the platform, and every Monday, because packages and images from others change without a commit here. The GPU and the Windows notifications are the only parts it cannot test.
+
+After it, every image that ran is scanned. The scan fails on a vulnerability that is critical or known to be used in attacks, and that a newer version fixes. Update that image, or accept the finding with a reason and an end date in `security/accepted-vulnerabilities.toml`.
+
+Read a failed run on GitHub under Actions, Rebuild. GitHub turns the weekly run off after 60 days without a commit; it sends an e-mail first, and one click turns it on again.
+
+Never run `tests/rebuild.sh` on your own computer: it takes the machine over.
+
 ## Turn the platform on and off
 
 `task stop` stops everything: the dashboard, Kubernetes, the applications, and then the databases, which get time to close and are never forced. The data stays on disk. The container runtime (CRI-O) stays on without containers; do not stop it by hand, or the next start takes more than ten minutes. Backups and alerts are paused too, so run `task backup` first if you plan to leave it off.
