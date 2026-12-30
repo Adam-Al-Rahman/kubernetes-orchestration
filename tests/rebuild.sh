@@ -89,6 +89,8 @@ publish "Passwords and certificates"
 step "5. Infisical"
 task reconcile
 ready platform-core
+k -n infisical-operator wait --for=create secret/infisical-token-reviewer-token --timeout=10m
+k -n infisical-operator wait secret/infisical-token-reviewer-token --for=jsonpath='{.data.token}' --timeout=2m
 task infisical-setup
 ready platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-gateway platform-monitoring
 step "6. Websites and backups"
