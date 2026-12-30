@@ -83,7 +83,7 @@ def project():
                                 "securityContext": restricted, "resources": {"requests": {"memory": "16Mi"}, "limits": {"memory": "32Mi"}}}]}}}}
         (work / "code/deploy/app").mkdir(parents=True)
         (work / "code/deploy/app/app.json").write_text(json.dumps(app))
-        git = ("git", "-C", "code", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", f"http.sslCAInfo={v.CA}",
+        git = ("git", "-C", "code", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", f"http.sslCAInfo={pathlib.Path(v.CA).resolve()}",
                "-c", f"http.extraHeader=Authorization: Basic {auth}")
         run("git", "init", "-q", "-b", "main", "code")
         run(*git, "add", "-A")
