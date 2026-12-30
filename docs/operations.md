@@ -183,6 +183,8 @@ swap=8GB
 
 Changes need `wsl --shutdown` in Windows, which stops everything in WSL. Swap absorbs sudden peaks from other programs; containers never use it. Run `task verify` afterwards.
 
+To start a Windows program, such as a notification, the WSL kernel needs unbroken pieces of 512 KB of free memory. Without them the call fails with `UtilAcceptVsock ... accept4 failed 110`, and `sudo dmesg` shows `page allocation failure: order:7`. `task alerts-install` therefore keeps 256 MB free (`/etc/sysctl.d/90-platform-wsl.conf`). A restart of WSL is not needed: the next try usually works.
+
 ## Troubleshooting
 
 These run on the node over SSH and do not need a working Kubernetes API:
