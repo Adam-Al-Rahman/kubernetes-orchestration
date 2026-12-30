@@ -8,7 +8,6 @@ Checked on **29 December 2026**. Pins are deliberate, not unqualified `latest` t
 | CRI-O | `1.36.10` | Same Kubernetes minor line. klab installs and pins it. |
 | Cilium | `1.20.6` | Latest active stable patch; Cilium's tested compatibility matrix includes Kubernetes 1.36. |
 | OpenEBS | `4.6.2` | Current patch line; only LocalPV Hostpath is enabled. |
-| Sealed Secrets Helm chart | `2.22.0` | Current chart release; paired with kubeseal `0.41.2`. |
 | Flux Operator chart | `0.65.0` | Current chart release. |
 | Flux Instance chart | `0.65.0` | Current chart release. Flux distribution is restricted to `2.10.x`. |
 | Infisical Standalone chart | `1.12.19` | Current chart; app image `v0.167.32`. |

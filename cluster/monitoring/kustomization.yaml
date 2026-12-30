@@ -12,6 +12,3 @@ configMapGenerator:
   - name: grafana
     namespace: monitoring
     files: [config/datasources.yaml, config/dashboards.yaml, config/platform.json]
-  - name: platform-ca
-    namespace: monitoring
-    files: [config/ca.crt]

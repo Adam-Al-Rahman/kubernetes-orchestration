@@ -104,6 +104,7 @@ def backup():
         ensure_repository(CONFIG["repository"])
         restic("backup", "--quiet", "--tag", "platform", STAGING, forgejo, paths["rustfs/rustfs-data"],
                *(path for claim, path in paths.items() if claim.endswith("/data-valkey-0")), "/etc/k0s", CONFIG["secrets"],
+               *(path for path in CONFIG.get("machine", []) if os.path.exists(path)),
                "--exclude", f"{forgejo}/forgejo.db*", "--exclude", f"{forgejo}/tmp", "--exclude", f"{forgejo}/indexers",
                "--exclude", f"{CONFIG['secrets']}/backups")
     finally:

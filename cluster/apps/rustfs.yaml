@@ -40,7 +40,7 @@ spec:
         pullPolicy: IfNotPresent
       initImage:
         repository: cgr.dev/chainguard/busybox
-        tag: "latest@sha256:decb5f3dd547fe23411bb9c02a8a6a78cfcd839bfb86b6154bcfd3688003f4b0"
+        tag: "latest@sha256:a835229e17132d81069bcefdecd21f5075172e13c00ba6d81c68038940dfe476"
         pullPolicy: IfNotPresent
     secret:
       existingSecret: rustfs-credentials

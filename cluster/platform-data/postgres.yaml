@@ -1,6 +1,6 @@
 # Infisical's database, managed by CloudNativePG. Applications connect to
-# postgres-rw.infisical.svc.cluster.local. The sealed Secret
-# infisical-postgres holds the owner's username and password.
+# postgres-rw.infisical.svc.cluster.local. The Secret
+# infisical-postgres holds the owner's username and password; `./up` creates it.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:

@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Build this platform on this machine, or bring it up to date. Safe to run again: it
+# skips what is done and continues where it stopped.
+#
+#   ./up [--copy FOLDER] [options for a new cluster]
+#
+#   --copy FOLDER           second copy of the backups, on another drive
+#   --gpu none              do not use the GPU
+#   --private-address IP    use this address instead of the detected one
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+ORIGINAL_PATH="$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+
+KLAB=0.2.0
+TASK=3.55.0
+SSH_KEY="$HOME/.ssh/kubernetes-lab"
+TEMPLATE=k0sctl.template.yaml CONFIG=k0sctl.yaml
+BASE=.klab/k0sctl.template.yaml # the template that k0sctl.yaml was last made from
+APPLIED=.klab/applied.sha256
+
+step() { printf '\n=== %s\n' "$1"; }
+fail() { printf '%s\n' "$@" >&2; exit 1; }
+
+COPY="" INIT=()
+while (($#)); do
+  case "$1" in
+    --copy) COPY="${2:?--copy needs a folder}"; shift 2 ;;
+    --gpu | --private-address) INIT+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
+    -h | --help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) fail "Unknown option $1. See: ./up --help" ;;
+  esac
+done
+
+mkdir -p .klab
+exec 9> .klab/up.lock
+flock -n 9 || fail "./up is already running."
+
+step "Check this machine"
+[[ $EUID -ne 0 ]] || fail "Run this as your own user, not as root."
+[[ "$(ps -p 1 -o comm=)" == systemd ]] || fail "systemd is not running." \
+  "On WSL: put 'systemd=true' under [boot] in /etc/wsl.conf, run 'wsl --shutdown' in Windows, and start again."
+sudo -n true 2>/dev/null || fail "This needs sudo without a password. To allow it for your user:" \
+  "  echo '$(id -un) ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/90-platform"
+memory="$(awk '/^MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo)"
+((memory >= 8)) || echo "Warning: this machine has $memory GB of memory; 8 GB is the tested minimum."
+free="$(df -BG --output=avail / | tail -n 1 | tr -dc 0-9)"
+((free >= 40)) || [[ -e "$APPLIED" ]] || echo "Warning: only $free GB of disk is free; 40 GB is recommended."
+
+step "Install what is missing"
+install_packages() { # one name for each family: apt, dnf, zypper, pacman
+  local apt="$1" dnf="${2:-}" zypper="${3:-}" pacman="${4:-}"
+  if command -v apt-get >/dev/null; then
+    sudo apt-get update -q >/dev/null && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$apt" >/dev/null
+  elif command -v dnf >/dev/null; then sudo dnf install -y -q "$dnf"
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install "$zypper"
+  elif command -v pacman >/dev/null; then sudo pacman -S --needed --noconfirm "$pacman" # no partial upgrades on Arch
+  else fail "No supported package manager found (apt, dnf, zypper or pacman)."; fi
+}
+need() { # COMMAND PACKAGE...; one package name when all families agree
+  command -v "$1" >/dev/null || PATH="$PATH:/usr/sbin:/sbin" command -v "$1" >/dev/null || {
+    echo "installing $2"
+    install_packages "$2" "${3:-$2}" "${4:-$2}" "${5:-$2}"
+  }
+}
+need curl curl
+need git git
+need jq jq
+need tar tar
+need openssl openssl
+need restic restic
+need python3 python3 python3 python3 python
+need ssh openssh-client openssh-clients openssh openssh
+NEW_SSHD=""
+if ! [[ -x /usr/sbin/sshd || -x /usr/bin/sshd ]]; then
+  NEW_SSHD=yes
+  # Before it starts for the first time: keys only, and for this machine only.
+  sudo install -d -m 755 /etc/ssh/sshd_config.d
+  printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'ListenAddress 127.0.0.1' |
+    sudo tee /etc/ssh/sshd_config.d/00-platform.conf >/dev/null
+  install_packages openssh-server openssh-server openssh openssh
+fi
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Python 3.11 or newer is needed."
+# Lets every program find *.localhost names; browsers and curl already do.
+if ! getent hosts git.platform.localhost >/dev/null; then
+  if command -v apt-get >/dev/null; then install_packages libnss-myhostname; fi
+  getent hosts git.platform.localhost >/dev/null ||
+    sed -n 's/^\([a-z-]*\.platform\.localhost\).*/127.0.0.1 \1/p' cluster/gateway/Caddyfile | sort -u | sudo tee -a /etc/hosts >/dev/null
+fi
+
+download() { # URL SHA256 FILE
+  curl -fsSL --retry 5 -o "$3" "$1"
+  echo "$2  $3" | sha256sum --check --status || fail "The download $1 is not what was expected; nothing was installed."
+}
+temporary="$(mktemp -d)"
+trap 'rm -rf "$temporary"' EXIT
+case "$(uname -m)" in
+  x86_64) arch=amd64
+    KLAB_SUM=f92b1400e680e9984d2f8b03a62a4d299eb012aa78e449b94eaefe2f7206b85e
+    TASK_SUM=82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03 ;;
+  aarch64) arch=arm64
+    KLAB_SUM=fe9a4212aa1f37161e210866140e6b8613b1dbca75f7c9513599d159f2f463c4
+    TASK_SUM=6dadcfe592c04b1ac4cbb3175cf4388a61e01359ce699164a2ddf441a50d36db ;;
+  *) fail "Only x86_64 and aarch64 machines are supported." ;;
+esac
+have="$(klab --version 2>/dev/null | awk '{print $2}' || true)"
+if [[ -z "$have" || "$(printf '%s\n' "$KLAB" "$have" | sort -V | head -n 1)" != "$KLAB" ]]; then
+  echo "installing klab $KLAB"
+  download "https://github.com/Adam-Al-Rahman/klab/releases/download/v$KLAB/klab-linux-$(uname -m)" "$KLAB_SUM" "$temporary/klab"
+  install -D -m 755 "$temporary/klab" "$HOME/.local/bin/klab"
+fi
+if ! command -v task >/dev/null; then
+  echo "installing Task $TASK"
+  download "https://github.com/go-task/task/releases/download/v$TASK/task_linux_$arch.tar.gz" "$TASK_SUM" "$temporary/task.tar.gz"
+  tar -xzf "$temporary/task.tar.gz" -C "$temporary" task
+  install -D -m 755 "$temporary/task" "$HOME/.local/bin/task"
+fi
+
+step "Let klab log in to this machine"
+# klab works over SSH, also here, so that adding other machines works the same way.
+if [[ ! -e "$SSH_KEY" ]]; then
+  install -d -m 700 "$HOME/.ssh"
+  ssh-keygen -q -t ed25519 -N '' -C "klab on $(uname -n)" -f "$SSH_KEY"
+  keys="$HOME/.ssh/authorized_keys"
+  # A last line without an end would run into the new one.
+  if [[ -s "$keys" && -n "$(tail -c 1 "$keys")" ]]; then echo >> "$keys"; fi
+  # The key works from this machine only.
+  echo "from=\"127.0.0.1,::1\" $(cat "$SSH_KEY.pub")" >> "$keys"
+  chmod 600 "$HOME/.ssh/authorized_keys"
+fi
+if [[ -n "$NEW_SSHD" ]] || ! timeout 3 bash -c '</dev/tcp/127.0.0.1/22' 2>/dev/null; then
+  sudo systemctl enable -q --now ssh.service 2>/dev/null || sudo systemctl enable -q --now sshd.service
+fi
+# Ask the server itself: several settings together decide this.
+offered="$(ssh -o PreferredAuthentications=none -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 127.0.0.1 true 2>&1 || true)"
+if [[ "$offered" == *password* || "$offered" == *keyboard-interactive* ]]; then
+  fail "SSH on this machine accepts passwords. Together with sudo without a password that is too weak." \
+    "Make sure that you can log in with a key, then run these two commands and ./up again:" \
+    "  printf 'PasswordAuthentication no\\nKbdInteractiveAuthentication no\\n' | sudo tee /etc/ssh/sshd_config.d/00-platform.conf" \
+    "  sudo systemctl reload ssh || sudo systemctl reload sshd"
+fi
+for _ in 1 2 3 4 5; do
+  if ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new 127.0.0.1 true; then break; fi
+  sleep 1
+done
+ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=5 127.0.0.1 true || fail "Cannot log in to 127.0.0.1 with $SSH_KEY."
+echo "ready"
+
+step "Passwords and certificates"
+python3 -I scripts/secrets.py create
+echo "ready"
+
+step "Cluster"
+if [[ ! -e "$CONFIG" ]]; then
+  klab --config "$CONFIG" cluster init --template "$TEMPLATE" --key "$SSH_KEY" "${INIT[@]}"
+  cp "$TEMPLATE" "$BASE"
+elif ((${#INIT[@]})); then
+  fail "$CONFIG already exists, so --gpu and --private-address have no effect. Change that file instead."
+elif [[ ! -e "$BASE" ]]; then
+  fail "$BASE is missing, so changes of $TEMPLATE cannot be carried over to $CONFIG." \
+    "Compare the two files by hand, then run: cp $TEMPLATE $BASE"
+elif ! cmp -s "$TEMPLATE" "$BASE"; then
+  # Keeps what is specific to this machine, and the nodes that klab added.
+  if ! git merge-file -p "$CONFIG" "$BASE" "$TEMPLATE" > "$CONFIG.new" ||
+    ! klab --config "$CONFIG.new" cluster validate >/dev/null; then
+    rm -f "$CONFIG.new"
+    fail "The changes of $TEMPLATE do not fit into $CONFIG. Make them there by hand, then run: cp $TEMPLATE $BASE"
+  fi
+  cp "$CONFIG" .klab/k0sctl.before-merge.yaml
+  mv "$CONFIG.new" "$CONFIG"
+  cp "$TEMPLATE" "$BASE"
+  echo "carried the changes of $TEMPLATE over to $CONFIG"
+fi
+address="$(sed -n 's/^ *privateAddress: *"\{0,1\}\([^" ]*\).*/\1/p' "$CONFIG" | head -n 1)"
+[[ " $(hostname -I 2>/dev/null || ip -o addr | awk '{sub("/.*", "", $4); print $4}' | tr '\n' ' ') " == *" $address "* ]] ||
+  fail "The cluster uses the address $address, which this machine no longer has. Give it that address again." \
+    "On WSL, 'networkingMode=mirrored' in .wslconfig keeps the address of Windows; see docs/operations.md."
+version="$(sed -n 's/^    version: \(v[0-9.]*\)+k0s.*/\1/p' "$CONFIG")"
+export KUBECTL="${KLAB_DATA_DIR:-$HOME/.local/share/klab}/tools/kubectl/$version/kubectl"
+KUBECONFIG="$PWD/.klab/kubeconfig/$(sed -n '/^metadata:/,/^spec:/s/^  name: *//p' "$CONFIG").yaml"
+export KUBECONFIG
+# Start a platform that is turned off, so that it is changed and not installed again.
+if systemctl cat k0scontroller.service >/dev/null 2>&1 && [[ -e "$KUBECONFIG" ]] && ! "$KUBECTL" get --raw /readyz >/dev/null 2>&1; then
+  bash scripts/platform.sh start || echo "Not everything started. Trying to repair it."
+fi
+fingerprint() { cat "$CONFIG" security/*.yaml | sha256sum | cut -d' ' -f1; }
+if [[ "$(cat "$APPLIED" 2>/dev/null)" == "$(fingerprint)" ]] && "$KUBECTL" get --raw /readyz >/dev/null 2>&1; then
+  echo "unchanged"
+else
+  # Applying must not change whether Kubernetes starts with the computer.
+  boot="$(systemctl is-enabled k0scontroller.service 2>/dev/null || true)"
+  klab --config "$CONFIG" cluster bootstrap --yes
+  if [[ "$boot" == disabled ]]; then sudo systemctl disable -q k0scontroller.service crio.service; fi
+  fingerprint > "$APPLIED" # klab may have added to the file
+fi
+python3 -I scripts/secrets.py load
+
+step "Applications (a first start downloads several GB)"
+task reconcile
+layer() { # NAME; waits until Flux applied the newest commit of the repository
+  local end=$((SECONDS + 1800)) wanted state
+  while :; do
+    wanted="$("$KUBECTL" -n flux-system get gitrepository flux-system -o jsonpath='{.status.artifact.revision}' 2>/dev/null || true)"
+    state="$("$KUBECTL" -n flux-system get kustomization "$1" -o json 2>/dev/null |
+      jq -r '"\(.status.lastAppliedRevision) \([.status.conditions[]? | select(.type == "Ready")][0].status)"' || true)"
+    [[ -n "$wanted" && "$state" == "$wanted True" ]] && break
+    ((SECONDS < end)) || fail "$1 is not ready after 30 minutes. Run: task flux-status. Then run ./up again."
+    sleep 5
+  done
+  echo "$1: ready"
+}
+layer platform-core
+for _ in $(seq 120); do
+  [[ -n "$("$KUBECTL" -n infisical-operator get secret infisical-token-reviewer-token -o jsonpath='{.data.token}' 2>/dev/null)" ]] && break
+  sleep 3
+done
+"$KUBECTL" -n infisical rollout status deploy/infisical-infisical-standalone-infisical --timeout=10m >/dev/null
+task infisical-setup
+for name in platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-backends platform-gateway platform-monitoring; do
+  layer "$name"
+done
+
+step "Websites, backups and alerts"
+task https-install
+BACKUP_COPY="$COPY" bash scripts/install-backup.sh
+if [[ -x /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe ]]; then task alerts-install; fi
+age="$(jq -r '.backup // empty' /var/lib/platform-backup/status.json 2>/dev/null || true)"
+if [[ -n "$COPY" || -z "$age" || $(date -d "$age" +%s) -lt $(date -d '-20 hours' +%s) ]]; then
+  task backup
+  task backup-test
+fi
+
+step "Test everything"
+# A changed setting restarts parts of Kubernetes. This waits until everything is ready again.
+bash scripts/platform.sh start
+task verify
+
+cat <<'TEXT'
+
+The platform is running:
+  https://git.platform.localhost       https://secrets.platform.localhost
+  https://grafana.platform.localhost   https://convex-dashboard.platform.localhost
+Logins: task show-admin, task show-login APP=grafana (or forgejo), task convex-key
+Once, so that browsers trust these addresses: task https-trust
+
+Keep a copy of the folder .secrets/ in a safe place outside this machine.
+TEXT
+if [[ ":$ORIGINAL_PATH:" != *":$HOME/.local/bin:"* ]]; then
+  echo "Open a new terminal, or add ~/.local/bin to your PATH, to use the command task."
+fi

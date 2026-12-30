@@ -48,10 +48,10 @@ spec:
       - hostssl shop,shop_dev medusa all scram-sha-256
       - hostssl convex convex all scram-sha-256
       - host all all all reject
-  # Equal requests and limits: PostgreSQL is the last process the kernel kills.
+  # All of its memory is reserved. The processors are not, so that it fits small machines.
   resources:
     requests:
-      cpu: "2"
+      cpu: 500m
       memory: 768Mi
     limits:
       cpu: "2"

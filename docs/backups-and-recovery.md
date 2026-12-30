@@ -8,7 +8,7 @@ Backups run by themselves every 6 hours, encrypted with [restic](https://restic.
 | Forgejo: Git, packages, attachments | online SQLite copy first, then the files |
 | RustFS objects and Valkey data | files |
 | Kubernetes control plane | `k0s backup` plus `/etc/k0s` |
-| `.secrets/` | files |
+| `.secrets/`, `k0sctl.yaml` | files |
 
 | Where | Protects against |
 |---|---|
@@ -18,7 +18,7 @@ Backups run by themselves every 6 hours, encrypted with [restic](https://restic.
 Neither protects against losing the computer. For that, set `COPY` to an external drive or a mounted network drive. Kept: the last 4 backups, 7 daily, 4 weekly and 6 monthly.
 
 ```bash
-task backup-install COPY=/mnt/c/Users/<you>/platform-lab-backups   # once, or to change the copy
+task backup-install COPY=/mnt/c/Users/<you>/platform-lab-backups   # or: ./up --copy ...
 task backup          # now
 task backup-test     # restore the newest backup elsewhere and check it; also runs every Sunday
 ```
@@ -38,14 +38,14 @@ Database dumps are in `var/lib/platform-backup/staging/`, named `<namespace>.<in
 
 ## Restore order
 
-1. Recreate the same cluster identity and restore the API-server encryption configuration before starting the API server.
-2. Run `task restore-key` as soon as the Sealed Secrets controller is running, so that it can decrypt the SealedSecrets in Git.
-3. Restore PostgreSQL and Valkey data before starting Infisical.
-4. Restore Infisical encryption/auth material and verify its database connection.
-5. Run `task infisical-setup`. It refreshes the cluster credentials that Infisical uses. If the Infisical database was not restored, first delete `.secrets/infisical-admin-token`, which belongs to the lost database.
-6. Restore application PVC data and then reconcile Flux.
+1. Put `.secrets/` from the backup back into the project folder before anything else. A new cluster made with it uses the same encryption key, passwords and certificates.
+2. Restore PostgreSQL and Valkey data before starting Infisical.
+3. Run `task infisical-setup`. It refreshes the cluster credentials that Infisical uses. If the Infisical database was not restored, first delete `.secrets/infisical-admin-token`, which belongs to the lost database.
+4. Restore the volumes of the applications, then let Flux continue.
 
 Never generate a new encryption key to replace a lost key for existing etcd contents. A new key cannot decrypt old values.
+
+This is manual work, and moving all data to another machine this way has not been tested as a whole. The weekly restore test proves that the backups themselves are complete and readable.
 
 ## Applications are gone, but their volumes are not
 

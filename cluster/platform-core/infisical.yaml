@@ -43,7 +43,7 @@ spec:
       extraEnv:
         - name: ALLOW_INTERNAL_IP_CONNECTIONS
           value: "true"
-        # Overrides the older address in the sealed Secret.
+        # Overrides the older address in the Secret.
         - name: SITE_URL
           value: https://secrets.platform.localhost
         # Login cookies are only sent over HTTPS.

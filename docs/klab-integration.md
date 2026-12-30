@@ -49,4 +49,4 @@ The device plugin is not duplicated in Flux. Its lifecycle is owned by the nativ
 
 The `files[].dst` field is the complete remote destination path. Use absolute destinations such as `/etc/k0s/audit-policy.yaml` and `/etc/k0s/encryption-config.yaml`; do not combine a basename `dst` with `dstDir` and expect k0sctl to join them. klab also enforces owner/mode after the controller account exists and prepares the audit-log directory referenced by `/var/log/k0s/audit.log`.
 
-Updated for klab 0.1.0 on 2026-12-30. klab 0.1.0 is newer than the private 0.4 to 0.6 builds.
+Updated for klab 0.2.0 on 2026-12-30.

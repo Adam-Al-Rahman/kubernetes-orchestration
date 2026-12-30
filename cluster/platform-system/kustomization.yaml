@@ -6,4 +6,3 @@ resources:
   - repositories.yaml
   - scheduling.yaml
   - network-policies.yaml
-  - bootstrap-secrets.yaml

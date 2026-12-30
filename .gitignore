@@ -1,5 +1,8 @@
 # Local secrets and recovery material
 .secrets/
+# This machine's copy of k0sctl.template.yaml
+/k0sctl.yaml
+/k0sctl.yaml.new
 # klab state: contains the cluster-admin kubeconfig
 .klab/
 k0s_backup_*.tar.gz
