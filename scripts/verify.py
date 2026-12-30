@@ -5,6 +5,7 @@ PASS  tested just now        FAIL  broken, fix it
 GAP   known to be missing before this is production level
 Creates a temporary namespace, repository and bucket, and removes them.
 Credentials are read from the cluster and never printed.
+VERIFY_SKIP holds the names of checks this machine cannot pass, separated by commas.
 """
 import base64, contextlib, datetime, hashlib, hmac, json, os, secrets, socket, ssl, subprocess, sys, time
 import urllib.error, urllib.request
@@ -340,6 +341,10 @@ def gaps():
     yield "logs are not kept centrally: they are lost when a pod is replaced"
 
 
+def skipped(name):
+    return name in os.environ.get("VERIFY_SKIP", "").split(",")
+
+
 def collect(check):
     results = []
     try:
@@ -356,7 +361,7 @@ def wait(seconds=300):
     while True:
         with ThreadPoolExecutor(3) as pool:
             results = [r for found in pool.map(collect, (check_flux, check_https, check_monitoring)) for r in found]
-        bad = [f"{name} ({detail})" if detail else name for name, ok, detail in results if not ok]
+        bad = [f"{name} ({detail})" if detail else name for name, ok, detail in results if not ok and not skipped(name)]
         good = 0 if bad else good + 1
         if good == 2:
             return
@@ -373,6 +378,9 @@ def main():
         for check, results in zip(checks, pool.map(collect, checks), strict=True):
             print(f"\n{check.__name__[6:]}")
             for name, ok, detail in results:
+                if skipped(name):
+                    print(f"  SKIP  {name}")
+                    continue
                 total, failed = total + 1, failed + (not ok)
                 print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f" ({detail})" if detail and not ok else ""))
     missing = list(gaps())

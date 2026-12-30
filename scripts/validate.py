@@ -11,6 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
 CLUSTER = ROOT / "cluster"
+# Made during the first start, because only the new cluster can encrypt them.
+LATER = {"platform-system/bootstrap-secrets.yaml": "task seal-bootstrap", "gateway/ca.yaml": "task https-authority"}
 
 
 def run(*args, stdin=None):
@@ -49,7 +51,10 @@ def check_layers():
     for folder in sorted(layers ^ folders):
         yield f"{folder.relative_to(ROOT)}: a layer needs both a kustomization.yaml and an entry in cluster/sync"
     online = run(KUBECTL, "get", "--raw", "/readyz").returncode == 0
-    for folder in sorted((layers & folders) | {CLUSTER}):
+    missing = {(CLUSTER / file).parent: task for file, task in LATER.items() if not (CLUSTER / file).exists()}
+    for folder, task in missing.items():
+        print(f"  note  {folder.relative_to(ROOT)} is not checked before: {task}")
+    for folder in sorted((layers & folders - missing.keys()) | {CLUSTER}):
         built = run(KUBECTL, "kustomize", folder)
         if built.returncode:
             yield f"{folder.relative_to(ROOT)}: {error(built)}"
@@ -70,7 +75,7 @@ def check_images():
 
 
 def check_scripts():
-    shell = sorted((ROOT / "scripts").glob("*.sh"))
+    shell = sorted([*(ROOT / "scripts").glob("*.sh"), *(ROOT / "tests").glob("*.sh")])
     for script in shell:
         result = run("bash", "-n", script)
         if result.returncode:
@@ -79,7 +84,7 @@ def check_scripts():
         result = run("shellcheck", "-S", "warning", *shell)
         if result.returncode:
             yield result.stdout.strip()
-    for script in sorted((ROOT / "scripts").glob("*.py")):
+    for script in sorted([*(ROOT / "scripts").glob("*.py"), *(ROOT / "tests").glob("*.py")]):
         try:
             compile(script.read_text(), script.name, "exec")
         except SyntaxError as problem:

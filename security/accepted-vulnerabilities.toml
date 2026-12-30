@@ -1,0 +1,15 @@
+# Vulnerabilities that the weekly scan does not report until the date given.
+# Only for images whose newest release still has the problem. When the date has
+# passed the scan fails again: look for an update first, then extend it.
+
+[[accept]]
+image = "docker.io/openebs/provisioner-localpv"
+id = "*"
+until = 2027-02-28
+reason = "4.6.0 is the newest release. It has no network port and nothing outside the cluster can reach it."
+
+[[accept]]
+image = "*"
+id = "CVE-2026-4738"
+until = 2027-02-28
+reason = "zlib in the newest Forgejo, Grafana, Caddy and Flux images."

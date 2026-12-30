@@ -15,6 +15,8 @@ if grep -Eqs '^kind:[[:space:]]*SealedSecret' "$OUT"; then
   exit 1
 fi
 
+# A new cluster needs a few minutes to install it.
+kubectl -n kube-system wait --for=create deploy/sealed-secrets-controller --timeout=10m >/dev/null
 kubectl -n kube-system rollout status deploy/sealed-secrets-controller --timeout=5m >/dev/null
 
 umask 077

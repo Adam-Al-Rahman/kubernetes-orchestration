@@ -47,7 +47,7 @@ tasks:
     cmds:
       - task validate
       - '{{.NODE_ENV}} bash ./scripts/preflight-wsl.sh'
-      - klab --config {{.CONFIG}} cluster bootstrap
+      - klab --config {{.CONFIG}} cluster bootstrap {{.CLI_ARGS}}
 
   start:
     desc: Start the whole platform and wait until every application is ready
