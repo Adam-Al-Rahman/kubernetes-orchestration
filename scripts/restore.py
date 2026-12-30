@@ -377,7 +377,9 @@ def replace(snapshot, staging, old_secrets, volumes, databases):
     start(["rustfs", "forgejo"])
     start([n for n in namespaces if n != OPERATOR], ("StatefulSet",))
     start([n for n in namespaces if n != OPERATOR])
+    # It reads its password only when it starts.
     kubectl("-n", "monitoring", "rollout", "restart", "deployment/grafana")
+    kubectl("-n", "monitoring", "rollout", "status", "deployment/grafana", "--timeout=5m")
     todo = connect(staging)
     resume_flux()
     deploy_projects()

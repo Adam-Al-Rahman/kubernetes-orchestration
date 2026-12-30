@@ -82,7 +82,7 @@ def project():
                 "containers": [{"name": "sample", "image": f"{IMAGE}:1", "imagePullPolicy": "Always", "command": ["sleep", "infinity"],
                                 "securityContext": restricted, "resources": {"requests": {"memory": "16Mi"}, "limits": {"memory": "32Mi"}}}]}}}}
         (work / "code/deploy/app").mkdir(parents=True)
-        (work / "code/deploy/app/app.json").write_text(json.dumps(app))
+        (work / "code/deploy/app/app.yaml").write_text(json.dumps(app))
         git = ("git", "-C", "code", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", f"http.sslCAInfo={pathlib.Path(v.CA).resolve()}",
                "-c", f"http.extraHeader=Authorization: Basic {auth}")
         run("git", "init", "-q", "-b", "main", "code")
@@ -111,6 +111,7 @@ def project():
             "interval": "5m", "path": "./deploy/app", "prune": True, "serviceAccountName": "flux", "targetNamespace": "commerce",
             "sourceRef": {"kind": "GitRepository", "name": "commerce"}, "wait": True}}]}))
     v.kubectl("-n", "commerce", "wait", "kustomization/commerce", "--for=condition=Ready", "--timeout=180s", timeout=200)
+    v.kubectl("-n", "commerce", "rollout", "status", "deploy/sample", "--timeout=60s", timeout=70)
     return head
 
 

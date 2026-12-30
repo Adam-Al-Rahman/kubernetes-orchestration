@@ -179,8 +179,14 @@ def check_https():
 
 def check_monitoring():
     with forward("monitoring", "svc/victoria-metrics", 8428) as host:
-        targets = json.loads(http("GET", f"http://{host}/api/v1/targets?state=active")[1])["data"]["activeTargets"]
-    down = [t["labels"]["job"] for t in targets if t["health"] != "up"]
+        # Each source is asked once per interval, so the last answer may be from the middle of a restart.
+        for attempt in range(10):
+            targets = json.loads(http("GET", f"http://{host}/api/v1/targets?state=active")[1])["data"]["activeTargets"]
+            down = [t["labels"]["job"] for t in targets if t["health"] != "up"]
+            if targets and not down:
+                break
+            if attempt < 9:
+                time.sleep(10)
     yield "every measurement source answers", bool(targets) and not down, ", ".join(down)
     with forward("monitoring", "svc/vmalert", 8880) as host:
         groups = json.loads(http("GET", f"http://{host}/api/v1/rules")[1])["data"]["groups"]
