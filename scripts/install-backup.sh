@@ -13,7 +13,18 @@ command -v restic >/dev/null || { echo "restic is not installed. Run: ./up" >&2;
 if [[ -z "$COPY" ]] && sudo test -f "$CONFIG"; then COPY="$(sudo cat "$CONFIG" | jq -r '.copy // ""')"; fi
 umask 077
 mkdir -p "$ROOT/.secrets"
-[[ -s "$PASSWORD" ]] || openssl rand -base64 32 > "$PASSWORD"
+if [[ ! -s "$PASSWORD" ]]; then
+  # A new password could not open the backups that exist.
+  if sudo test -s /etc/platform-backup/password; then
+    # shellcheck disable=SC2024 # only reading needs root
+    sudo cat /etc/platform-backup/password > "$PASSWORD"
+  elif sudo test -e /var/backups/platform-lab/config; then
+    echo "There are backups, but their password is lost. Put it back into $PASSWORD." >&2
+    exit 1
+  else
+    openssl rand -base64 32 > "$PASSWORD"
+  fi
+fi
 
 MOUNT=""
 if [[ -n "$COPY" ]]; then

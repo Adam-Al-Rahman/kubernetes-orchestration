@@ -31,9 +31,12 @@ step "Prepare the machine"
 # CI machines come with Docker, whose firewall klab does not manage here.
 sudo systemctl disable --now docker.socket docker.service containerd.service 2>/dev/null || true
 sudo nft flush ruleset
-echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf >/dev/null
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/00-platform.conf >/dev/null
 sudo systemctl restart ssh
 chmod go-w ~
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+printf '# a last line without an end' >> ~/.ssh/authorized_keys
 
 step "A repository with this version"
 ADDRESS="$(ip -o route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p')"
@@ -67,6 +70,16 @@ sed -i 's/terminated-pod-gc-threshold: "10"/terminated-pod-gc-threshold: "11"/' 
 grep -q 'threshold: "11"' k0sctl.yaml
 grep -q 'terminated-pod-gc-threshold=11' <<<"$(pgrep -af kube-controller-manager)"
 git checkout -q k0sctl.template.yaml
+
+step "Lost secrets are reported, not replaced"
+mv .secrets/postgres-ca.key "$WORK/"
+if ./up; then echo "./up made a new key beside an existing cluster" >&2; exit 1; fi
+[ ! -e .secrets/postgres-ca.key ]
+mv "$WORK/postgres-ca.key" .secrets/
+
+step "Turn it off, and on with ./up"
+task stop
+./up
 
 step "Turn it off and on"
 task stop

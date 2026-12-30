@@ -9,6 +9,7 @@
 #   --private-address IP    use this address instead of the detected one
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+ORIGINAL_PATH="$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 
 KLAB=0.2.0
@@ -31,12 +32,16 @@ while (($#)); do
   esac
 done
 
+mkdir -p .klab
+exec 9> .klab/up.lock
+flock -n 9 || fail "./up is already running."
+
 step "Check this machine"
 [[ $EUID -ne 0 ]] || fail "Run this as your own user, not as root."
 [[ "$(ps -p 1 -o comm=)" == systemd ]] || fail "systemd is not running." \
   "On WSL: put 'systemd=true' under [boot] in /etc/wsl.conf, run 'wsl --shutdown' in Windows, and start again."
 sudo -n true 2>/dev/null || fail "This needs sudo without a password. To allow it for your user:" \
-  "  echo '$USER ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/$USER"
+  "  echo '$(id -un) ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/90-platform"
 memory="$(awk '/^MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo)"
 ((memory >= 8)) || echo "Warning: this machine has $memory GB of memory; 8 GB is the tested minimum."
 free="$(df -BG --output=avail / | tail -n 1 | tr -dc 0-9)"
@@ -69,9 +74,10 @@ need ssh openssh-client openssh-clients openssh openssh
 NEW_SSHD=""
 if ! [[ -x /usr/sbin/sshd || -x /usr/bin/sshd ]]; then
   NEW_SSHD=yes
-  # Before it starts for the first time: keys only.
+  # Before it starts for the first time: keys only, and for this machine only.
   sudo install -d -m 755 /etc/ssh/sshd_config.d
-  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf >/dev/null
+  printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'ListenAddress 127.0.0.1' |
+    sudo tee /etc/ssh/sshd_config.d/00-platform.conf >/dev/null
   install_packages openssh-server openssh-server openssh openssh
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Python 3.11 or newer is needed."
@@ -97,7 +103,8 @@ case "$(uname -m)" in
     TASK_SUM=6dadcfe592c04b1ac4cbb3175cf4388a61e01359ce699164a2ddf441a50d36db ;;
   *) fail "Only x86_64 and aarch64 machines are supported." ;;
 esac
-if ! klab cluster init --help >/dev/null 2>&1; then
+have="$(klab --version 2>/dev/null | awk '{print $2}' || true)"
+if [[ -z "$have" || "$(printf '%s\n' "$KLAB" "$have" | sort -V | head -n 1)" != "$KLAB" ]]; then
   echo "installing klab $KLAB"
   download "https://github.com/Adam-Al-Rahman/klab/releases/download/v$KLAB/klab-linux-$(uname -m)" "$KLAB_SUM" "$temporary/klab"
   install -D -m 755 "$temporary/klab" "$HOME/.local/bin/klab"
@@ -114,18 +121,23 @@ step "Let klab log in to this machine"
 if [[ ! -e "$SSH_KEY" ]]; then
   install -d -m 700 "$HOME/.ssh"
   ssh-keygen -q -t ed25519 -N '' -C "klab on $(uname -n)" -f "$SSH_KEY"
-  cat "$SSH_KEY.pub" >> "$HOME/.ssh/authorized_keys"
+  keys="$HOME/.ssh/authorized_keys"
+  # A last line without an end would run into the new one.
+  if [[ -s "$keys" && -n "$(tail -c 1 "$keys")" ]]; then echo >> "$keys"; fi
+  # The key works from this machine only.
+  echo "from=\"127.0.0.1,::1\" $(cat "$SSH_KEY.pub")" >> "$keys"
   chmod 600 "$HOME/.ssh/authorized_keys"
 fi
 if [[ -n "$NEW_SSHD" ]] || ! timeout 3 bash -c '</dev/tcp/127.0.0.1/22' 2>/dev/null; then
   sudo systemctl enable -q --now ssh.service 2>/dev/null || sudo systemctl enable -q --now sshd.service
 fi
-sshd="$(PATH="$PATH:/usr/sbin" command -v sshd)"
-if grep -qx 'passwordauthentication yes' <<<"$(sudo "$sshd" -T 2>/dev/null)"; then
+# Ask the server itself: several settings together decide this.
+offered="$(ssh -o PreferredAuthentications=none -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 127.0.0.1 true 2>&1 || true)"
+if [[ "$offered" == *password* || "$offered" == *keyboard-interactive* ]]; then
   fail "SSH on this machine accepts passwords. Together with sudo without a password that is too weak." \
     "Make sure that you can log in with a key, then run these two commands and ./up again:" \
-    "  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf" \
-    "  sudo sshd -t && sudo systemctl reload ssh || sudo systemctl reload sshd"
+    "  printf 'PasswordAuthentication no\\nKbdInteractiveAuthentication no\\n' | sudo tee /etc/ssh/sshd_config.d/00-platform.conf" \
+    "  sudo systemctl reload ssh || sudo systemctl reload sshd"
 fi
 for _ in 1 2 3 4 5; do
   if ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new 127.0.0.1 true; then break; fi
@@ -139,7 +151,6 @@ python3 -I scripts/secrets.py create
 echo "ready"
 
 step "Cluster"
-mkdir -p .klab
 if [[ ! -e "$CONFIG" ]]; then
   klab --config "$CONFIG" cluster init --template "$TEMPLATE" --key "$SSH_KEY" "${INIT[@]}"
   cp "$TEMPLATE" "$BASE"
@@ -150,20 +161,28 @@ elif [[ ! -e "$BASE" ]]; then
     "Compare the two files by hand, then run: cp $TEMPLATE $BASE"
 elif ! cmp -s "$TEMPLATE" "$BASE"; then
   # Keeps what is specific to this machine, and the nodes that klab added.
-  git merge-file -p "$CONFIG" "$BASE" "$TEMPLATE" > "$temporary/merged" ||
+  if ! git merge-file -p "$CONFIG" "$BASE" "$TEMPLATE" > "$CONFIG.new" ||
+    ! klab --config "$CONFIG.new" cluster validate >/dev/null; then
+    rm -f "$CONFIG.new"
     fail "The changes of $TEMPLATE do not fit into $CONFIG. Make them there by hand, then run: cp $TEMPLATE $BASE"
-  cp "$CONFIG" ".klab/k0sctl.before-merge.yaml"
-  cat "$temporary/merged" > "$CONFIG"
+  fi
+  cp "$CONFIG" .klab/k0sctl.before-merge.yaml
+  mv "$CONFIG.new" "$CONFIG"
   cp "$TEMPLATE" "$BASE"
   echo "carried the changes of $TEMPLATE over to $CONFIG"
 fi
 address="$(sed -n 's/^ *privateAddress: *"\{0,1\}\([^" ]*\).*/\1/p' "$CONFIG" | head -n 1)"
 [[ " $(hostname -I 2>/dev/null || ip -o addr | awk '{sub("/.*", "", $4); print $4}' | tr '\n' ' ') " == *" $address "* ]] ||
-  fail "The cluster uses the address $address, which this machine no longer has. Give it that address again."
+  fail "The cluster uses the address $address, which this machine no longer has. Give it that address again." \
+    "On WSL, 'networkingMode=mirrored' in .wslconfig keeps the address of Windows; see docs/operations.md."
 version="$(sed -n 's/^    version: \(v[0-9.]*\)+k0s.*/\1/p' "$CONFIG")"
 export KUBECTL="${KLAB_DATA_DIR:-$HOME/.local/share/klab}/tools/kubectl/$version/kubectl"
 KUBECONFIG="$PWD/.klab/kubeconfig/$(sed -n '/^metadata:/,/^spec:/s/^  name: *//p' "$CONFIG").yaml"
 export KUBECONFIG
+# Start a platform that is turned off, so that it is changed and not installed again.
+if systemctl cat k0scontroller.service >/dev/null 2>&1 && [[ -e "$KUBECONFIG" ]] && ! "$KUBECTL" get --raw /readyz >/dev/null 2>&1; then
+  bash scripts/platform.sh start || echo "Not everything started. Trying to repair it."
+fi
 fingerprint() { cat "$CONFIG" security/*.yaml | sha256sum | cut -d' ' -f1; }
 if [[ "$(cat "$APPLIED" 2>/dev/null)" == "$(fingerprint)" ]] && "$KUBECTL" get --raw /readyz >/dev/null 2>&1; then
   echo "unchanged"
@@ -195,6 +214,7 @@ for _ in $(seq 120); do
   [[ -n "$("$KUBECTL" -n infisical-operator get secret infisical-token-reviewer-token -o jsonpath='{.data.token}' 2>/dev/null)" ]] && break
   sleep 3
 done
+"$KUBECTL" -n infisical rollout status deploy/infisical-infisical-standalone-infisical --timeout=10m >/dev/null
 task infisical-setup
 for name in platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-backends platform-gateway platform-monitoring; do
   layer "$name"
@@ -225,3 +245,6 @@ Once, so that browsers trust these addresses: task https-trust
 
 Keep a copy of the folder .secrets/ in a safe place outside this machine.
 TEXT
+if [[ ":$ORIGINAL_PATH:" != *":$HOME/.local/bin:"* ]]; then
+  echo "Open a new terminal, or add ~/.local/bin to your PATH, to use the command task."
+fi

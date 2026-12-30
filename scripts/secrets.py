@@ -12,6 +12,7 @@ import base64, json, os, pathlib, secrets, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / ".secrets"
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
+FILES = ("encryption-config.yaml", "infisical-recovery.txt", "platform-ca.key", "platform-ca.crt", "postgres-ca.key", "postgres-ca.crt")
 DATABASE, SITE = "postgres-rw.infisical.svc.cluster.local:5432", "https://secrets.platform.localhost"
 # These limits make a stolen key useless for other websites and for signing software.
 WEBSITES = ("basicConstraints=critical,CA:TRUE", "extendedKeyUsage=serverAuth",
@@ -53,11 +54,11 @@ def authority(name, title, extensions, pkcs8):
 def create():
     FOLDER.mkdir(mode=0o700, exist_ok=True)
     FOLDER.chmod(0o700)
+    missing = [name for name in FILES if not (FOLDER / name).exists()]
+    if missing and subprocess.run(["sudo", "-n", "test", "-e", "/etc/k0s/encryption-config.yaml"], check=False).returncode == 0:
+        # New ones would not fit the cluster, and would hide that the old ones are lost.
+        sys.exit(f"This machine has a cluster, but .secrets/ lacks {', '.join(missing)}. Restore .secrets/ from a backup.")
     if not (FOLDER / "encryption-config.yaml").exists():
-        # A new key cannot read the Secrets of a cluster that already exists.
-        installed = subprocess.run(["sudo", "-n", "test", "-e", "/etc/k0s/encryption-config.yaml"], check=False).returncode == 0
-        if installed:
-            sys.exit("This machine has a cluster, but .secrets/ is missing. Restore .secrets/ from a backup.")
         write("encryption-config.yaml", f"""apiVersion: apiserver.config.k8s.io/v1
 kind: EncryptionConfiguration
 resources:
