@@ -13,3 +13,33 @@ image = "*"
 id = "CVE-2026-4738"
 until = 2027-02-28
 reason = "zlib in the newest Forgejo, Grafana, Caddy and Flux images."
+
+[[accept]]
+image = "docker.io/rustfs/rc"
+id = "GO-2026-6604"
+until = 2027-02-28
+reason = "0.1.40 is the newest release. Concerns Windows only."
+
+[[accept]]
+image = "docker.io/rustfs/rc"
+id = "GO-2026-6612"
+until = 2027-02-28
+reason = "0.1.40 is the newest release. Concerns HTTP/2 servers; this is a command that runs for seconds and accepts no connections."
+
+[[accept]]
+image = "docker.io/infisical/infisical"
+id = "GHSA-qmhq-mh7j-xr7c"
+until = 2027-02-28
+reason = "0.167.32 is the newest release. Concerns connections to MongoDB, which this platform does not have."
+
+[[accept]]
+image = "docker.io/infisical/infisical"
+id = "GHSA-v36f-rjg3-3v46"
+until = 2027-02-28
+reason = "0.167.32 is the newest release. Only this computer and the Secrets Operator can reach Infisical."
+
+[[accept]]
+image = "quay.io/k0sproject/coredns"
+id = "GHSA-6gx8-r37x-4vw8"
+until = 2027-02-28
+reason = "Comes with k0s 1.36.8, the newest 1.36 release. CoreDNS is not configured to serve gRPC or its HTTP gateway."

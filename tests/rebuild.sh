@@ -83,8 +83,7 @@ publish "A copy for this machine"
 
 step "1-2. Keys and cluster"
 task security-material
-# klab 0.1.0 can check for the node before it has registered. A second run continues.
-task bootstrap -- --yes || { sleep 20; task bootstrap -- --yes; }
+task bootstrap -- --yes
 step "3-4. Passwords and certificates"
 task seal-bootstrap
 task https-authority

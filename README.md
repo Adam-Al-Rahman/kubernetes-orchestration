@@ -35,7 +35,7 @@ docs/         how it works and how to operate it
 ## Requirements
 
 - Ubuntu 26.04 in WSL2 with systemd, and mirrored networking.
-- [klab](https://github.com/Adam-Al-Rahman/klab) 0.1.0, [Task](https://taskfile.dev), `openssl`, `curl`, `ssh` and `git`. klab downloads its own `k0sctl` and `kubectl`.
+- [klab](https://github.com/Adam-Al-Rahman/klab) 0.1.1 or newer, [Task](https://taskfile.dev), `openssl`, `curl`, `ssh` and `git`. klab downloads its own `k0sctl` and `kubectl`.
 - SSH to this computer with a key, and `sudo` without a password. Because of that `sudo`, turn SSH passwords off:
 
   ```bash

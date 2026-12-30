@@ -34,18 +34,14 @@ jobs:
         run: |
           mkdir -p ~/.local/bin "$RUNNER_TEMP/download"
           cd "$RUNNER_TEMP/download"
-          curl -fsSL --retry 5 -o klab https://github.com/Adam-Al-Rahman/klab/releases/download/v0.1.0/klab-linux-x86_64
+          curl -fsSL --retry 5 -o klab https://github.com/Adam-Al-Rahman/klab/releases/download/v0.1.1/klab-linux-x86_64
           curl -fsSL --retry 5 -o task.tar.gz https://github.com/go-task/task/releases/download/v3.55.0/task_linux_amd64.tar.gz
           sha256sum --check <<'SUMS'
-          b9c879f62c79585c498085daa53759d6558f85dd6bb55248e0e6c84b599d4553  klab
+          a307c9d2638c3518388e941206359e59861e9f447de3cd6e0348fbe0504b6bfa  klab
           82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03  task.tar.gz
           SUMS
           tar -xzf task.tar.gz task
           install -m 755 klab task ~/.local/bin/
-          # klab 0.1.0 asks GitHub's API for this, whose limit all test machines share.
-          curl -fsSL --retry 5 -o k0sctl https://github.com/k0sproject/k0sctl/releases/download/v0.35.0/k0sctl-linux-amd64
-          echo "ae004109ef3e6af43ab15a88d755d593951101849fee018a64b6401c647561ff  k0sctl" | sha256sum --check
-          install -D -m 755 k0sctl ~/.local/share/klab/tools/k0sctl/v0.35.0/k0sctl
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build the platform from nothing and test it
         run: bash tests/rebuild.sh images.txt
