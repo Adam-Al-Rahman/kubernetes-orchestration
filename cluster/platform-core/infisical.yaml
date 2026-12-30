@@ -14,13 +14,52 @@ spec:
         name: infisical
         namespace: flux-system
   install:
-    remediation:
-      retries: 3
+    # Try again instead of uninstalling, which would stop Infisical while it prepares its database.
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 1m
   upgrade:
     force: false
     remediation:
       retries: 3
       remediateLastFailure: true
+  postRenderers:
+    - kustomize:
+        patches:
+          # When Infisical is stopped while it prepares its database, a lock stays behind and every
+          # later start fails with "Migration table is already locked". This removes such a lock first.
+          # A start that is still working updates its heartbeat every 5 seconds; Infisical itself
+          # considers it dead after 15. The chart has no setting for the command.
+          - target:
+              kind: Deployment
+              name: infisical-infisical-standalone-infisical
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/command
+                value:
+                  - /bin/sh
+                  - -c
+                  - |
+                    node -e '
+                    const { Client } = require("pg");
+                    const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+                    (async () => {
+                      const db = new Client({ connectionString: process.env.DB_CONNECTION_URI, connectionTimeoutMillis: 10000 });
+                      await db.connect();
+                      const names = ["infisical_migrations_lock", "infisical_migrations_startup_lock"];
+                      const found = await db.query("select count(to_regclass(n))::int as n from unnest($1::text[]) n", [names]);
+                      for (let i = 0; found.rows[0].n === 2 && i < 60; i++) {
+                        const freed = await db.query(`update infisical_migrations_lock set is_locked = 0 where is_locked = 1 and not exists (
+                          select from infisical_migrations_startup_lock where is_locked = 1 and heartbeat_updated_at > now() - make_interval(secs => 15))`);
+                        if (freed.rowCount) console.log("Removed the migration lock of an interrupted start.");
+                        const held = await db.query("select from infisical_migrations_lock where is_locked = 1");
+                        if (!held.rowCount) break;
+                        await wait(5);
+                      }
+                      await db.end();
+                    })().catch((error) => { console.error("Could not check the migration lock:", error.message); process.exit(1); });
+                    '
+                    exec ./standalone-entrypoint.sh
   values:
     infisical:
       replicaCount: 1
