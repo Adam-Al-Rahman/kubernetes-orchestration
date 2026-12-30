@@ -76,7 +76,9 @@ trap 'kill %1 2>/dev/null || true' EXIT
 sed -i -e "s/192\.168\.0\.107/$ADDRESS/" -e "s/user: adam-al-rahman/user: $USER/" -e "s|~/.ssh/kubernetes-lab|$WORK/key|" \
   -e "s|https://github.com/Adam-Al-Rahman/kubernetes-orchestration.git|http://$ADDRESS:8081/platform.git|" \
   -e '/nvidia.com\/gpu.present=true/d' -e '/^ *- name: klab-nvidia-device-plugin$/,$d' k0sctl.yaml
-rm cluster/platform-system/bootstrap-secrets.yaml cluster/gateway/ca.yaml
+rm cluster/platform-system/bootstrap-secrets.yaml cluster/gateway/ca.yaml cluster/apps/postgres-ca.yaml cluster/backends/postgres-ca.crt
+# This machine has 4 processors, too few to reserve 2 for one database.
+sed -i 's/cpu: "2"/cpu: 500m/' cluster/apps/postgres.yaml
 publish "A copy for this machine"
 
 step "1-2. Keys and cluster"
@@ -86,6 +88,7 @@ task bootstrap -- --yes || { sleep 20; task bootstrap -- --yes; }
 step "3-4. Passwords and certificates"
 task seal-bootstrap
 task https-authority
+task postgres-authority
 task validate
 publish "Passwords and certificates"
 step "5. Infisical"
@@ -94,7 +97,7 @@ ready platform-core
 k -n infisical-operator wait --for=create secret/infisical-token-reviewer-token --timeout=10m
 k -n infisical-operator wait secret/infisical-token-reviewer-token --for=jsonpath='{.data.token}' --timeout=2m
 task infisical-setup
-ready platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-gateway platform-monitoring
+ready platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-backends platform-gateway platform-monitoring
 step "6. Websites and backups"
 task https-install
 task https-trust

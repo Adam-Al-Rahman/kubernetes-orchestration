@@ -329,6 +329,14 @@ spec:
               protocol: TCP
             - port: "9001"
               protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: rustfs
+            app.kubernetes.io/name: storage-setup
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -343,6 +351,15 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: gateway
             app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    # Flux deploys applications from private repositories.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: flux-system
+            app: source-controller
       toPorts:
         - ports:
             - port: "3000"
@@ -408,6 +425,32 @@ spec:
       toPorts:
         - ports:
             - port: "3000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: medusa
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: convex
+            app.kubernetes.io/name: convex
+      toPorts:
+        - ports:
+            - port: "3210"
+              protocol: TCP
+            - port: "3211"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: convex
+            app.kubernetes.io/name: convex-dashboard
+      toPorts:
+        - ports:
+            - port: "6791"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2
@@ -647,4 +690,150 @@ spec:
       toPorts:
         - ports:
             - port: "9100"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: medusa
+  namespace: commerce
+spec:
+  description: The shop and Convex may call each other.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: medusa
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: gateway
+            app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: convex
+            app.kubernetes.io/name: convex
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: valkey
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: convex
+            app.kubernetes.io/name: convex
+      toPorts:
+        - ports:
+            - port: "3210"
+              protocol: TCP
+            - port: "3211"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: valkey
+  namespace: commerce
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: medusa
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: convex
+  namespace: convex
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: convex
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: gateway
+            app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "3210"
+              protocol: TCP
+            - port: "3211"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: medusa
+      toPorts:
+        - ports:
+            - port: "3210"
+              protocol: TCP
+            - port: "3211"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: medusa
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: convex-dashboard
+  namespace: convex
+spec:
+  description: A website only. The browser talks to Convex, not this pod.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: convex-dashboard
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: gateway
+            app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "6791"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: storage-setup
+  namespace: rustfs
+spec:
+  description: Creates the buckets and keys of the applications.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: storage-setup
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: rustfs
+            app.kubernetes.io/name: rustfs
+      toPorts:
+        - ports:
+            - port: "9000"
               protocol: TCP

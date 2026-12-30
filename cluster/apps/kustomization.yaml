@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - rustfs.yaml
   - forgejo.yaml
+  - postgres-ca.yaml
   - postgres.yaml

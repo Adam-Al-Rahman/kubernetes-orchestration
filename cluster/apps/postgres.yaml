@@ -15,6 +15,22 @@ spec:
     initdb:
       database: app
       owner: app
+  # A long-lived authority of our own, so that applications can check that they
+  # talk to this server. The operator still issues and renews the server certificate.
+  certificates:
+    serverCASecret: postgres-server-ca
+  managed:
+    roles:
+      - name: medusa
+        login: true
+        connectionLimit: 40
+        passwordSecret:
+          name: medusa-database
+      - name: convex
+        login: true
+        connectionLimit: 30
+        passwordSecret:
+          name: convex-database
   priorityClassName: platform-critical
   storage:
     storageClass: openebs-hostpath-retain
@@ -27,14 +43,55 @@ spec:
       random_page_cost: "1.1"
       log_min_duration_statement: 1s
     pg_hba:
-      # TLS only.
-      - hostssl all all all scram-sha-256
-      - hostnossl all all all reject
+      # TLS only, and each application only into its own databases.
+      - hostssl app app all scram-sha-256
+      - hostssl shop,shop_dev medusa all scram-sha-256
+      - hostssl convex convex all scram-sha-256
+      - host all all all reject
   # Equal requests and limits: PostgreSQL is the last process the kernel kills.
   resources:
     requests:
-      cpu: 500m
+      cpu: "2"
       memory: 768Mi
     limits:
-      cpu: 500m
+      cpu: "2"
       memory: 768Mi
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: shop
+  namespace: postgres
+spec:
+  cluster:
+    name: postgres
+  name: shop
+  owner: medusa
+  # Deleting this object keeps the data.
+  databaseReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: shop-dev
+  namespace: postgres
+spec:
+  cluster:
+    name: postgres
+  name: shop_dev
+  owner: medusa
+  # Deleting this object keeps the data.
+  databaseReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: convex
+  namespace: postgres
+spec:
+  cluster:
+    name: postgres
+  name: convex
+  owner: convex
+  # Deleting this object keeps the data.
+  databaseReclaimPolicy: retain

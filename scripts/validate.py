@@ -12,7 +12,8 @@ KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
 CLUSTER = ROOT / "cluster"
 # Made during the first start, because only the new cluster can encrypt them.
-LATER = {"platform-system/bootstrap-secrets.yaml": "task seal-bootstrap", "gateway/ca.yaml": "task https-authority"}
+LATER = {"platform-system/bootstrap-secrets.yaml": "task seal-bootstrap", "gateway/ca.yaml": "task https-authority",
+         "apps/postgres-ca.yaml": "task postgres-authority", "backends/postgres-ca.crt": "task postgres-authority"}
 
 
 def run(*args, stdin=None):
@@ -91,7 +92,7 @@ def check_layers():
 
 def check_images():
     for file in CLUSTER.rglob("*.yaml"):
-        for image in re.findall(r"^\s*(?:- )?(?:image|imageName): (\S+)$", file.read_text(), re.M):
+        for image in re.findall(r"^\s*(?:- )?(?:image|imageName): (?:&\S+ )?([^\s*]\S*)$", file.read_text(), re.M):
             if "@sha256:" not in image:
                 yield f"{file.relative_to(ROOT)}: {image} has no digest"
 

@@ -147,7 +147,8 @@ def site(name, path="/", headers=None):
 
 
 def check_https():
-    paths = {"git": "/api/healthz", "secrets": "/api/status", "storage": "/health", "grafana": "/api/health"}
+    paths = {"git": "/api/healthz", "secrets": "/api/status", "storage": "/health", "grafana": "/api/health",
+             "convex": "/version", "convex-dashboard": "/"}
     bad = []
     for name, path in paths.items():
         try:
@@ -247,22 +248,49 @@ def check_forgejo():
             http("DELETE", f"{base}/api/v1/repos/{user}/{RUN}", headers=basic)
 
 
+def check_backends():
+    psql = ("-n", "postgres", "exec", items("clusters.postgresql.cnpg.io", "-n", "postgres")[0]["status"]["currentPrimary"],
+            "-c", "postgres", "--", "psql")
+    bad = [d["metadata"]["name"] for d in items("databases.postgresql.cnpg.io", "-A") if not d.get("status", {}).get("applied")]
+    yield "every application database exists", not bad, ", ".join(bad)
+    links = kubectl(*psql, "-Atc", "select distinct ssl from pg_stat_ssl join pg_stat_activity using (pid) "
+                    "where usename in ('convex', 'medusa')").split()
+    yield "Convex is connected to PostgreSQL, encrypted", links == ["t"], ""
+    entered = []
+    for user, database in (("medusa", "convex"), ("convex", "shop"), ("medusa", "app"), ("convex", "app")):
+        # The server refuses before it asks for a password, so none is needed here.
+        result = run(KUBECTL, *psql, f"host=postgres-rw user={user} dbname={database} sslmode=require", "-wc", "select 1")
+        if "reject" not in result.stderr:
+            entered.append(f"{user} in {database}")
+    yield "an application cannot open another application's database", not entered, ", ".join(entered)
+    ping = run(KUBECTL, "-n", "commerce", "exec", "valkey-0", "--", "valkey-cli", "ping")
+    yield "Medusa's Valkey refuses clients without the password", "NOAUTH" in ping.stdout + ping.stderr, ""
+    yield "Convex refuses changes without the admin key", \
+        http("GET", "https://convex.platform.localhost/api/v1/list_environment_variables", ca=CA)[0] in (400, 401, 403), ""
+    if items("deployments", "-n", "commerce"):
+        yield "Medusa works, and its admin API needs a login", \
+            (site("shop", "/health")[0], site("shop", "/admin/products")[0]) == (200, 401), ""
+
+
 def check_rustfs():
-    keys = secret("rustfs", "rustfs-credentials")
+    root = secret("rustfs", "rustfs-credentials")
+    root = (root["RUSTFS_ACCESS_KEY"], root["RUSTFS_SECRET_KEY"])
+    medusa = secret("rustfs", "medusa-storage")
+    medusa = (medusa["accessKey"], medusa["secretKey"])
     with forward("rustfs", "svc/rustfs-svc", 9000) as host:
-        def s3(method, path, body=b""):
+        def s3(method, path, body=b"", keys=root):
             stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
             digest, scope = hashlib.sha256(body).hexdigest(), f"{stamp[:8]}/us-east-1/s3/aws4_request"
             names = "host;x-amz-content-sha256;x-amz-date"
             canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{digest}\nx-amz-date:{stamp}\n\n{names}\n{digest}"
-            key = ("AWS4" + keys["RUSTFS_SECRET_KEY"]).encode()
+            key = ("AWS4" + keys[1]).encode()
             for part in scope.split("/"):
                 key = hmac.new(key, part.encode(), hashlib.sha256).digest()
             text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
             signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
             return http(method, f"http://{host}{path}", body or None, {
                 "x-amz-date": stamp, "x-amz-content-sha256": digest, "Content-Type": "application/octet-stream",
-                "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['RUSTFS_ACCESS_KEY']}/{scope}, "
+                "Authorization": f"AWS4-HMAC-SHA256 Credential={keys[0]}/{scope}, "
                                  f"SignedHeaders={names}, Signature={signature}"})
         data = os.urandom(1_000_000)
         try:
@@ -270,7 +298,14 @@ def check_rustfs():
             s3("PUT", f"/{RUN}/file", data)
             yield "RustFS returns an uploaded file unchanged", s3("GET", f"/{RUN}/file") == (200, data), ""
             yield "RustFS files need a login", http("GET", f"http://{host}/{RUN}/file")[0] == 403, ""
+            yield "an application's storage key opens only its own buckets", s3("GET", f"/{RUN}/file", keys=medusa)[0] == 403, ""
+            for folder in ("public", "private"):
+                s3("PUT", f"/shop-dev-files/{folder}/{RUN}", b"x", medusa)
+            seen = [http("GET", f"http://{host}/shop-dev-files/{folder}/{RUN}")[0] for folder in ("public", "private")]
+            yield "visitors see the public shop files and not the private ones", seen == [200, 403], str(seen)
         finally:
+            for folder in ("public", "private"):
+                s3("DELETE", f"/shop-dev-files/{folder}/{RUN}", keys=medusa)
             s3("DELETE", f"/{RUN}/file")
             s3("DELETE", f"/{RUN}")
 
@@ -315,7 +350,8 @@ def check_isolation():
         shared = {"postgres-rw.postgres.svc:5432", "rustfs-svc.rustfs.svc:9000"}
         private = {"postgres-rw.infisical.svc:5432", "valkey.infisical.svc:6379", "forgejo-http.forgejo.svc:3000",
                    "infisical-infisical-standalone-infisical.infisical.svc:8080", "caddy.gateway.svc:443",
-                   "grafana.monitoring.svc:3000", "victoria-metrics.monitoring.svc:8428", "alertmanager.monitoring.svc:9093"}
+                   "grafana.monitoring.svc:3000", "victoria-metrics.monitoring.svc:8428", "alertmanager.monitoring.svc:9093",
+                   "valkey.commerce.svc:6379", "medusa.commerce.svc:9000", "convex.convex.svc:3210", "convex-dashboard.convex.svc:6791"}
         dns = "kube-dns.kube-system.svc:53"  # proves the probe itself works
         internet, node = "github.com:443", items("nodes")[0]["status"]["addresses"][0]["address"] + ":22"
         outside = reachable({internet, node})
@@ -372,7 +408,7 @@ def wait(seconds=300):
 
 def main():
     checks = (check_klab, check_cluster, check_flux, check_exposure, check_https, check_monitoring, check_secrets, check_databases,
-              check_forgejo, check_rustfs, check_isolation, check_backups)
+              check_backends, check_forgejo, check_rustfs, check_isolation, check_backups)
     failed = total = 0
     with ThreadPoolExecutor(5) as pool:
         for check, results in zip(checks, pool.map(collect, checks), strict=True):
