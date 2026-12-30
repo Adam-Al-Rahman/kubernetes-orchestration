@@ -235,6 +235,23 @@ tasks:
       - sudo systemctl start platform-backup.service
       - journalctl -u platform-backup.service -n 3 --no-pager -o cat
 
+  restore:
+    desc: 'Replace all data by a backup. Usage: task restore [FROM=/path/to/backup PASSWORD_FILE=/path/to/backup-password.txt] [SNAPSHOT=id] [CHECK=1]'
+    interactive: true
+    cmds:
+      - >-
+        KUBECTL="{{.KUBECTL}}" bash ./scripts/restore.sh
+        {{if .FROM}}--from {{.FROM | shellQuote}}{{end}}
+        {{if .PASSWORD_FILE}}--password-file {{.PASSWORD_FILE | shellQuote}}{{end}}
+        {{if .SNAPSHOT}}--snapshot {{.SNAPSHOT | shellQuote}}{{end}}
+        {{if .CHECK}}--check{{end}} {{.CLI_ARGS}}
+
+  backups:
+    desc: List the backups that task restore can use
+    silent: true
+    cmds:
+      - sudo restic -r /var/backups/platform-lab --password-file /etc/platform-backup/password --no-lock snapshots --tag platform --group-by tags --compact
+
   backup-test:
     desc: Restore the newest backup into a throwaway place and check it (also runs weekly)
     cmds:

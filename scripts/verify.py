@@ -307,6 +307,23 @@ def check_backends():
             (site("shop", "/health")[0], site("shop", "/admin/products")[0]) == (200, 401), ""
 
 
+def storage(host, keys, method, path, body=b""):
+    """One signed request to RustFS."""
+    stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+    digest, scope = hashlib.sha256(body).hexdigest(), f"{stamp[:8]}/us-east-1/s3/aws4_request"
+    names = "host;x-amz-content-sha256;x-amz-date"
+    canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{digest}\nx-amz-date:{stamp}\n\n{names}\n{digest}"
+    key = ("AWS4" + keys[1]).encode()
+    for part in scope.split("/"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
+    signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+    return http(method, f"http://{host}{path}", body or None, {
+        "x-amz-date": stamp, "x-amz-content-sha256": digest, "Content-Type": "application/octet-stream",
+        "Authorization": f"AWS4-HMAC-SHA256 Credential={keys[0]}/{scope}, "
+                         f"SignedHeaders={names}, Signature={signature}"})
+
+
 def check_rustfs():
     root = secret("rustfs", "rustfs-credentials")
     root = (root["RUSTFS_ACCESS_KEY"], root["RUSTFS_SECRET_KEY"])
@@ -314,19 +331,7 @@ def check_rustfs():
     medusa = (medusa["accessKey"], medusa["secretKey"])
     with forward("rustfs", "svc/rustfs-svc", 9000) as host:
         def s3(method, path, body=b"", keys=root):
-            stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
-            digest, scope = hashlib.sha256(body).hexdigest(), f"{stamp[:8]}/us-east-1/s3/aws4_request"
-            names = "host;x-amz-content-sha256;x-amz-date"
-            canonical = f"{method}\n{path}\n\nhost:{host}\nx-amz-content-sha256:{digest}\nx-amz-date:{stamp}\n\n{names}\n{digest}"
-            key = ("AWS4" + keys[1]).encode()
-            for part in scope.split("/"):
-                key = hmac.new(key, part.encode(), hashlib.sha256).digest()
-            text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
-            signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
-            return http(method, f"http://{host}{path}", body or None, {
-                "x-amz-date": stamp, "x-amz-content-sha256": digest, "Content-Type": "application/octet-stream",
-                "Authorization": f"AWS4-HMAC-SHA256 Credential={keys[0]}/{scope}, "
-                                 f"SignedHeaders={names}, Signature={signature}"})
+            return storage(host, keys, method, path, body)
         data = os.urandom(1_000_000)
         try:
             s3("PUT", f"/{RUN}")

@@ -56,7 +56,13 @@ task stop          # turn everything off; task start turns it on
 
 `task` lists all commands. Three things exist only on the machine and are not in Git: `.secrets/` (keep a copy in a safe place), `k0sctl.yaml` (made from the template) and `.klab/`.
 
-A new machine starts empty. To move your data to it, see [backups and recovery](docs/backups-and-recovery.md).
+A new machine starts empty. To bring your data to it, take a backup and its password from the old one:
+
+```bash
+task restore FROM=/path/to/platform-lab-backups PASSWORD_FILE=/path/to/backup-password.txt
+```
+
+More in [backups and recovery](docs/backups-and-recovery.md).
 
 To change the platform itself, fork this repository, put its address in `k0sctl.template.yaml` (`sync.url`), and let Flux read your fork.
 

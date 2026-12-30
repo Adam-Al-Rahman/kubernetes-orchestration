@@ -39,7 +39,7 @@ Run `task verify` after every change and every restart. It takes about a minute.
 
 ## The rebuild test
 
-`.github/workflows/rebuild.yml` runs `./up` on empty GitHub machines, one with an Intel or AMD processor and one with ARM. Then it runs `./up` again, which must change nothing, changes the template, and tests `task stop` and `task start`. It runs for every change of the platform, and every Monday, because packages and images from others change without a commit here. The GPU and the Windows notifications are the only parts it cannot test.
+`.github/workflows/rebuild.yml` runs `./up` on empty GitHub machines, one with an Intel or AMD processor and one with ARM. Then it runs `./up` again, which must change nothing, changes the template, and tests `task stop` and `task start`. It also goes back to an earlier backup with `task restore`, and brings the data of that machine to other empty ones. It runs for every change of the platform, and every Monday, because packages and images from others change without a commit here. The GPU and the Windows notifications are the only parts it cannot test.
 
 After it, every image that ran is scanned. The scan fails on a vulnerability that is critical or known to be used in attacks, and that a newer version fixes. Update that image, or accept the finding with a reason and an end date in `security/accepted-vulnerabilities.toml`.
 
