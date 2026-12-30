@@ -108,7 +108,8 @@ task backup-install COPY=/mnt/copy/platform
 task backup
 task backup-test
 step "7. Test everything"
-python3 -I scripts/verify.py --wait
+KUBECONFIG="$PLATFORM/.klab/kubeconfig/platform-lab.yaml" KUBECTL="$(echo ~/.local/share/klab/tools/kubectl/*/kubectl)" \
+  python3 -I scripts/verify.py --wait
 task verify
 step "Turn it off and on"
 task stop
