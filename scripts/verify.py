@@ -91,6 +91,11 @@ def stopped_by_shutdown(pod):
         ("Terminated", "Pod was terminated in response to imminent node shutdown.")}
 
 
+def unhealthy_pods():
+    return [p["metadata"]["name"] for p in items("pods", "-A") if p["status"]["phase"] != "Succeeded" and not stopped_by_shutdown(p)
+            and not all(c["ready"] for c in p["status"].get("containerStatuses") or [{"ready": False}])]
+
+
 def missing_copies():
     for kind in ("deployments", "statefulsets", "daemonsets"):
         for w in items(kind, "-A"):
@@ -112,9 +117,13 @@ def check_cluster():
         yield "GPU is offered to containers", all(int(n["status"]["allocatable"].get("nvidia.com/gpu", 0)) for n in gpus), ""
     health = run(KUBECTL, "-n", "kube-system", "exec", "ds/cilium", "-c", "cilium-agent", "--", "cilium-dbg", "status", "--brief")
     yield "Cilium networking is healthy", health.stdout.strip() == "OK", health.stdout.strip()[-100:]
-    bad = [p["metadata"]["name"] for p in items("pods", "-A") if p["status"]["phase"] != "Succeeded" and not stopped_by_shutdown(p)
-           and not all(c["ready"] for c in p["status"].get("containerStatuses") or [{"ready": False}])]
-    bad += missing_copies()
+    # After a change, a pod may need a moment: metrics-server, for example, first collects new measurements.
+    for attempt in range(10):
+        bad = [*unhealthy_pods(), *missing_copies()]
+        if not bad:
+            break
+        if attempt < 9:
+            time.sleep(10)
     yield "every pod is healthy", not bad, ", ".join(bad)
 
 
@@ -256,13 +265,21 @@ def check_backends():
             "-c", "postgres", "--", "psql")
     bad = [d["metadata"]["name"] for d in items("databases.postgresql.cnpg.io", "-A") if not d.get("status", {}).get("applied")]
     yield "every application database exists", not bad, ", ".join(bad)
-    # Convex closes unused connections, so first ask it for something that it must read from the database.
+    # Convex answers from memory and closes unused connections. Only a change surely reaches the database.
     key = kubectl("-n", "convex", "exec", "deploy/convex", "-c", "convex", "--", "./generate_admin_key.sh").split()[-1]
-    code = http("GET", "https://convex.platform.localhost/api/list_snapshot?format=json", headers={"Authorization": f"Convex {key}"}, ca=CA)[0]
-    links = kubectl(*psql, "-Atc", "select distinct usename, ssl from pg_stat_ssl join pg_stat_activity using (pid) "
-                    "where usename in ('convex', 'medusa')").split()
-    yield "Convex reads its data from PostgreSQL, encrypted", \
-        code == 200 and "convex|t" in links and not any(link.endswith("|f") for link in links), f"{code} {links}"
+
+    def setting(value):
+        body = json.dumps({"changes": [{"name": RUN.upper().replace("-", "_"), "value": value}]}).encode()
+        return http("POST", "https://convex.platform.localhost/api/update_environment_variables", body,
+                    {"Authorization": f"Convex {key}", "Content-Type": "application/json"}, CA)[0]
+    try:
+        code = setting("temporary")
+        links = kubectl(*psql, "-Atc", "select distinct usename, ssl from pg_stat_ssl join pg_stat_activity using (pid) "
+                        "where usename in ('convex', 'medusa')").split()
+        yield "Convex writes its data to PostgreSQL, encrypted", \
+            code == 200 and "convex|t" in links and not any(link.endswith("|f") for link in links), f"{code} {links}"
+    finally:
+        setting(None)
     entered = []
     for user, database in (("medusa", "convex"), ("convex", "shop"), ("medusa", "app"), ("convex", "app")):
         # The server refuses before it asks for a password, so none is needed here.
