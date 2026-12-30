@@ -308,7 +308,7 @@ def check_backends():
     yield "Medusa's Valkey refuses clients without the password", "NOAUTH" in ping.stdout + ping.stderr, ""
     yield "Convex refuses changes without the admin key", \
         http("GET", "https://convex.platform.localhost/api/v1/list_environment_variables", ca=CA)[0] in (400, 401, 403), ""
-    if items("deployments", "-n", "commerce"):
+    if any(d["metadata"]["name"] == "medusa" for d in items("deployments", "-n", "commerce")):
         yield "Medusa works, and its admin API needs a login", \
             (site("shop", "/health")[0], site("shop", "/admin/products")[0]) == (200, 401), ""
 
