@@ -90,6 +90,10 @@ def volumes():
     return paths
 
 
+def missing_keys(folder):
+    return [name for name in ("infisical-recovery.txt", "infisical-admin-token") if not (pathlib.Path(folder) / name).is_file()]
+
+
 def connections():
     """How Flux reaches the projects that keep their code on Forgejo. Nothing on GitHub contains this."""
     found = []
@@ -115,6 +119,10 @@ def connections():
 
 
 def backup():
+    # restic only warns about a missing folder. Without the keys in this one, the passwords in the backup cannot be read.
+    if missing := missing_keys(CONFIG["secrets"]):
+        raise RuntimeError(f"{CONFIG['secrets']} lacks {', '.join(missing)}. A folder in /tmp cannot be backed up; "
+                           "after moving the project, run: ./up")
     shutil.rmtree(STAGING, ignore_errors=True)
     STAGING.mkdir(mode=0o700, parents=True)
     try:
@@ -159,6 +167,9 @@ def restore_test():
     with tempfile.TemporaryDirectory(dir=STATE) as directory:
         restic("restore", "latest", "--tag", "platform", "--target", directory, repo=repo)
         root = pathlib.Path(directory)
+        keys = [p.parent for p in root.rglob("infisical-recovery.txt")]
+        if len(keys) != 1 or missing_keys(keys[0]):
+            raise RuntimeError("the keys of Infisical are missing")
         staging = root / STAGING.relative_to("/")
         forgejo = root / json.loads((staging / "volumes.json").read_text())["forgejo/gitea-shared-storage"].lstrip("/")
         with contextlib.closing(sqlite3.connect(staging / "forgejo.db")) as database:

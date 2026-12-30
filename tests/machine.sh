@@ -3,7 +3,8 @@
 # shellcheck shell=bash
 [ "${CI:-}" = true ] || { echo "refusing to run outside CI; set CI=true on a disposable machine" >&2; exit 2; }
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORK="$(mktemp -d)"
+# Not in /tmp, which the backup service cannot see.
+WORK="$(mktemp -d -p "$HOME")"
 PLATFORM="$WORK/platform"
 export PATH="$HOME/.local/bin:$PATH"
 
