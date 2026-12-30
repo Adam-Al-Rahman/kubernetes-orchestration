@@ -23,6 +23,7 @@ diagnose() {
   sudo journalctl -u k0scontroller -u crio --no-pager -n 40 | cut -c1-300
   df -h /
   free -h
+  exit 1
 }
 trap diagnose ERR
 
@@ -80,7 +81,8 @@ publish "A copy for this machine"
 
 step "1-2. Keys and cluster"
 task security-material
-task bootstrap -- --yes
+# klab 0.1.0 can check for the node before it has registered. A second run continues.
+task bootstrap -- --yes || { sleep 20; task bootstrap -- --yes; }
 step "3-4. Passwords and certificates"
 task seal-bootstrap
 task https-authority
