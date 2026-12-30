@@ -127,11 +127,28 @@ If `192.168.0.107` changed, change it in `k0sctl.yaml` in four places: `privateA
 
 ## Letting an application in
 
-Platform namespaces refuse all traffic by default (`cluster/platform-system/network-policies.yaml`). Label the application's namespace for what it needs:
+Every namespace refuses all traffic by default, in and out, except DNS (`cluster/platform-system/network-policies.yaml`). Label the application's namespace for what it needs:
 
 ```yaml
 platform-lab/postgres-client: "true"   # shared PostgreSQL
 platform-lab/s3-client: "true"         # RustFS
+platform-lab/internet: "true"          # HTTPS to public addresses, not to this computer or your own network
+```
+
+When the application has several parts that talk to each other, also allow traffic inside its namespace:
+
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: same-namespace
+  namespace: my-app
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints: [{}]
+  egress:
+    - toEndpoints: [{}]
 ```
 
 PostgreSQL accepts TLS connections only.

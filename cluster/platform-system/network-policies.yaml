@@ -1,10 +1,11 @@
-# Every platform namespace is closed by default, in both directions. Each rule
-# below opens one documented path. Port-forwarding and kubelet health checks
-# come from the node itself and keep working.
+# Every namespace is closed by default, in both directions, including new ones.
+# Each rule below opens one documented path. Port-forwarding and kubelet health
+# checks come from the node itself and keep working.
 #
-# To let an application namespace in, label the namespace:
+# To give an application access, label its namespace:
 #   platform-lab/postgres-client: "true"   shared PostgreSQL
 #   platform-lab/s3-client: "true"         RustFS
+#   platform-lab/internet: "true"          HTTPS to the internet
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -14,8 +15,9 @@ spec:
   endpointSelector:
     matchExpressions:
       - key: k8s:io.kubernetes.pod.namespace
-        operator: In
-        values: [infisical, infisical-operator, cnpg-system, postgres, rustfs, forgejo, gateway, monitoring, monitoring-node]
+        operator: NotIn
+        # Kubernetes' own parts. Flux brings its own policies.
+        values: [kube-system, openebs, nvidia-device-plugin, flux-system]
   ingress:
     - {}
   egress:
@@ -27,6 +29,59 @@ spec:
         - ports:
             - port: "53"
               protocol: ANY
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: postgres-clients
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:io.cilium.k8s.namespace.labels.platform-lab/postgres-client: "true"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: postgres
+            cnpg.io/cluster: postgres
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: s3-clients
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:io.cilium.k8s.namespace.labels.platform-lab/s3-client: "true"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: rustfs
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: internet-clients
+spec:
+  description: Public addresses only, not this computer or the home or office network.
+  endpointSelector:
+    matchLabels:
+      k8s:io.cilium.k8s.namespace.labels.platform-lab/internet: "true"
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

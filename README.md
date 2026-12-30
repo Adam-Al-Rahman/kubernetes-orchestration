@@ -34,7 +34,12 @@ docs/         how it works and how to operate it
 
 - Ubuntu 26.04 in WSL2 with systemd, and mirrored networking.
 - [klab](https://github.com/Adam-Al-Rahman/klab) 0.1.0, [Task](https://taskfile.dev), `openssl`, `curl`, `ssh` and `git`. klab downloads its own `k0sctl` and `kubectl`.
-- SSH to this computer with a key, and `sudo` without a password.
+- SSH to this computer with a key, and `sudo` without a password. Because of that `sudo`, turn SSH passwords off:
+
+  ```bash
+  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf
+  sudo sshd -t && sudo systemctl reload ssh
+  ```
 
 To run your own copy, change these in `k0sctl.yaml`: the address `192.168.0.107`, the SSH user and key, and the repository that Flux reads. The two sealed files (`cluster/platform-system/bootstrap-secrets.yaml` and `cluster/gateway/ca.yaml`) can only be opened by the cluster they were made for: delete them, and steps 3 and 4 create yours.
 
@@ -89,7 +94,7 @@ A GPU worker accepts only GPU containers unless you add `--shared`. GPU containe
 
 - No password is in Git. Committed secrets are encrypted for this cluster, and `task validate` refuses files that contain a value from `.secrets/`.
 - Kubernetes Secrets are encrypted in etcd. The audit log records who did what, without secret contents.
-- Platform namespaces enforce the `restricted` pod security level and refuse all traffic that no policy allows.
+- Every namespace, including new ones, refuses all traffic that no policy allows. Platform namespaces also enforce the `restricted` pod security level.
 - Nothing is published to the network. The websites listen on `127.0.0.1` only.
 - Images in the manifests are pinned by digest, charts by version.
 - PostgreSQL accepts encrypted connections only.

@@ -5,6 +5,8 @@ This project follows [semantic versioning](https://semver.org).
 ## Unreleased
 
 - `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
+- New namespaces are closed by default too. Label a namespace `platform-lab/internet: "true"` to let it reach public HTTPS addresses.
+- `task verify` also checks that SSH refuses passwords, and that a new application cannot reach the internet or this computer.
 
 ## 0.1.0 - 2026-12-30
 

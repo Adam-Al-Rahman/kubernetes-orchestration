@@ -136,6 +136,9 @@ def check_exposure():
     yield "metrics ports are closed", not opened, ", ".join(opened)
     public = [s["metadata"]["name"] for s in items("services", "-A") if s["spec"]["type"] in ("NodePort", "LoadBalancer")]
     yield "no service is published to the network", not public, ", ".join(public)
+    ssh = run("ssh", "-o", "PreferredAuthentications=none", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+              "-o", "ConnectTimeout=5", "127.0.0.1", "true").stderr
+    yield "SSH accepts keys only, no passwords", "(publickey)" in ssh, ssh.strip()[-80:]
 
 
 def site(name, path="/", headers=None):
@@ -313,15 +316,18 @@ def check_isolation():
                    "infisical-infisical-standalone-infisical.infisical.svc:8080", "caddy.gateway.svc:443",
                    "grafana.monitoring.svc:3000", "victoria-metrics.monitoring.svc:8428", "alertmanager.monitoring.svc:9093"}
         dns = "kube-dns.kube-system.svc:53"  # proves the probe itself works
+        internet, node = "github.com:443", items("nodes")[0]["status"]["addresses"][0]["address"] + ":22"
+        outside = reachable({internet, node})
         got = reachable(shared | private | {dns})
         yield "a stranger's pod cannot reach any platform service", got == {dns}, ", ".join(sorted(got - {dns})) or "" if dns in got else "probe has no network"
-        kubectl("label", "namespace", RUN, "platform-lab/postgres-client=true", "platform-lab/s3-client=true")
+        yield "a new application cannot reach the internet or this computer", not outside, ", ".join(sorted(outside))
+        kubectl("label", "namespace", RUN, "platform-lab/postgres-client=true", "platform-lab/s3-client=true", "platform-lab/internet=true")
         for _ in range(12):  # new access takes up to half a minute
             time.sleep(3)
-            got = reachable(shared | private)
-            if got == shared:
+            got = reachable(shared | private | {internet, node})
+            if got == shared | {internet}:
                 break
-        yield "an approved pod reaches only what it was granted", got == shared, ", ".join(sorted(got))
+        yield "an approved pod reaches only what it was granted", got == shared | {internet}, ", ".join(sorted(got))
     finally:
         run(KUBECTL, "delete", "namespace", RUN, "--wait=false")
 
