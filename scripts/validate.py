@@ -44,6 +44,21 @@ def check_config():
         yield error(result)
 
 
+def not_there_yet():
+    """Matches complaints about what Flux installs before it applies the layer in question."""
+    declared = {name for file in CLUSTER.rglob("*.yaml")
+                for name in re.findall(r"^kind: Namespace\nmetadata:\n  name: (\S+)", file.read_text(), re.M)}
+    versions = set(run(KUBECTL, "api-versions").stdout.split())
+
+    def matches(line):
+        if found := re.search(r'namespaces "([^"]+)" not found', line):
+            return found[1] in declared
+        if found := re.search(r'no matches for kind "[^"]+" in version "([^"]+)"', line):
+            return found[1] not in versions
+        return "ensure CRDs are installed first" in line
+    return matches
+
+
 def check_layers():
     sync = (CLUSTER / "sync/kustomizations.yaml").read_text()
     layers = {(ROOT / path).resolve() for path in re.findall(r"^  path: (\S+)", sync, re.M)}
@@ -54,6 +69,7 @@ def check_layers():
     missing = {(CLUSTER / file).parent: task for file, task in LATER.items() if not (CLUSTER / file).exists()}
     for folder, task in missing.items():
         print(f"  note  {folder.relative_to(ROOT)} is not checked before: {task}")
+    expected, waiting = not_there_yet(), []
     for folder in sorted((layers & folders - missing.keys()) | {CLUSTER}):
         built = run(KUBECTL, "kustomize", folder)
         if built.returncode:
@@ -62,7 +78,13 @@ def check_layers():
             checked = run(KUBECTL, "apply", "--server-side", "--dry-run=server", "--force-conflicts",
                           "--field-manager=validate", "-f", "-", stdin=built.stdout)
             if checked.returncode:
-                yield f"{folder.relative_to(ROOT)}: {error(checked)}"
+                problems = [line for line in checked.stderr.splitlines() if line.strip() and not expected(line)]
+                if problems or not checked.stderr.strip():
+                    yield f"{folder.relative_to(ROOT)}: " + "\n".join(problems)[-600:]
+                else:
+                    waiting.append(folder.name)
+    if waiting:
+        print(f"  note  only partly checked, because Flux has not installed what they need yet: {', '.join(waiting)}")
     if not online:
         print("  note  the cluster does not answer, so it did not check the manifests")
 
