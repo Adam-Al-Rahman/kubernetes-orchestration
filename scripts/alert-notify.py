@@ -29,9 +29,15 @@ $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powersh
 def notify(title, body):
     text = base64.b64encode(json.dumps({"title": title[:120], "body": body[:400]}).encode()).decode()
     script = base64.b64encode((SCRIPT % text).encode("utf-16-le")).decode()
-    subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
-                   cwd="/mnt/c/Windows", check=True, timeout=45, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print("shown:", title)
+    # WSL sometimes fails to start a Windows program; the next try usually works.
+    for attempt in range(3):
+        result = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
+                                cwd="/mnt/c/Windows", check=False, timeout=45, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            print("shown:", title)
+            return
+        time.sleep(attempt + 1)
+    sys.exit("WSL could not start PowerShell in Windows; trying again in a minute.")
 
 
 def current(state):

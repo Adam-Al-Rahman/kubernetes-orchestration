@@ -210,13 +210,18 @@ def check_windows():
     last = run("systemctl", "show", "-P", "Result", "platform-alerts.service").stdout.strip()
     yield "alerts are being watched for Windows", (timer, last) == ("active", "success"), "run: task alerts-install"
     # The watcher succeeds as long as there is nothing to tell, so also ask Windows itself.
-    try:
-        answer = subprocess.run(["/mnt/c/Windows/System32/cmd.exe", "/c", "echo ready"], cwd="/mnt/c/Windows", stdin=subprocess.DEVNULL,
-                                text=True, capture_output=True, timeout=45, check=False).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        answer = ""
+    # A single call may fail; the watcher tries three times too.
+    answer = ""
+    for _ in range(3):
+        try:
+            answer = subprocess.run(["/mnt/c/Windows/System32/cmd.exe", "/c", "echo ready"], cwd="/mnt/c/Windows", stdin=subprocess.DEVNULL,
+                                    text=True, capture_output=True, timeout=20, check=False).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if answer == "ready":
+            break
     yield "Windows can show alerts", answer == "ready", \
-        "WSL cannot start Windows programs. In Windows run: wsl --shutdown, then here: task start"
+        "WSL cannot start Windows programs. Run: task alerts-install. If that does not help, in Windows: wsl --shutdown, then here: task start"
 
 
 def check_secrets():
