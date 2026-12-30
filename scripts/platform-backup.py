@@ -103,7 +103,7 @@ def backup():
         (STAGING / "volumes.json").write_text(json.dumps({k: str(v) for k, v in paths.items()}))
         ensure_repository(CONFIG["repository"])
         restic("backup", "--quiet", "--tag", "platform", STAGING, forgejo, paths["rustfs/rustfs-data"],
-               paths["infisical/data-valkey-0"], "/etc/k0s", CONFIG["secrets"],
+               *(path for claim, path in paths.items() if claim.endswith("/data-valkey-0")), "/etc/k0s", CONFIG["secrets"],
                "--exclude", f"{forgejo}/forgejo.db*", "--exclude", f"{forgejo}/tmp", "--exclude", f"{forgejo}/indexers",
                "--exclude", f"{CONFIG['secrets']}/backups")
     finally:

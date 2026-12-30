@@ -47,7 +47,7 @@ tasks:
     cmds:
       - task validate
       - '{{.NODE_ENV}} bash ./scripts/preflight-wsl.sh'
-      - klab --config {{.CONFIG}} cluster bootstrap
+      - klab --config {{.CONFIG}} cluster bootstrap {{.CLI_ARGS}}
 
   start:
     desc: Start the whole platform and wait until every application is ready
@@ -116,6 +116,14 @@ tasks:
   reconcile:
     desc: Ask Flux to reconcile the Git repository now
     cmds:
+      # A new cluster needs a few minutes to install Flux.
+      - |
+        for _ in $(seq 120); do
+          "{{.KUBECTL}}" -n flux-system get gitrepository,kustomization flux-system >/dev/null 2>&1 && exit 0
+          sleep 5
+        done
+        echo "Flux is not installed after 10 minutes. Run: task logs" >&2
+        exit 1
       - '"{{.KUBECTL}}" -n flux-system annotate gitrepository flux-system reconcile.fluxcd.io/requestedAt="$(date -u +%FT%TZ)" --overwrite'
       - '"{{.KUBECTL}}" -n flux-system annotate kustomization --all reconcile.fluxcd.io/requestedAt="$(date -u +%FT%TZ)" --overwrite'
 
@@ -132,6 +140,12 @@ tasks:
     cmds:
       - task tools
       - KUBECTL="{{.KUBECTL}}" bash ./scripts/https.sh authority
+
+  postgres-authority:
+    desc: Create the certificate authority of the application database, once; commit the results
+    cmds:
+      - task tools
+      - KUBECTL="{{.KUBECTL}}" bash ./scripts/postgres-authority.sh
 
   https-install:
     desc: Open https://git, secrets, storage and grafana.platform.localhost on this computer
@@ -190,6 +204,12 @@ tasks:
         PGPASSWORD=$("{{.KUBECTL}}" -n postgres get secret postgres-app -o jsonpath='{.data.password}' | base64 -d)
         export PGPASSWORD PGSSLMODE=require
         harlequin -a postgres "postgresql://app@$address:5432/app"
+
+  convex-key:
+    desc: Print the Convex admin key, for its dashboard and for the .env.local of a Convex project
+    silent: true
+    cmds:
+      - '"{{.KUBECTL}}" -n convex exec deploy/convex -c convex -- ./generate_admin_key.sh'
 
   port-forward-forgejo-ssh:
     desc: Forward Forgejo SSH to localhost:30022

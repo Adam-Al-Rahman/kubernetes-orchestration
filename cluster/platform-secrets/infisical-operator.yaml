@@ -125,3 +125,167 @@ spec:
       kind: Secret
       # Kubernetes does not allow an owner in another namespace.
       creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: medusa
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /medusa
+  targets:
+    - name: medusa
+      namespace: commerce
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: medusa-database
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /medusa-database
+  targets:
+    - name: medusa-database
+      namespace: postgres
+      kind: Secret
+      secretType: kubernetes.io/basic-auth
+      metadata:
+        annotations: {}
+        labels:
+          # A new password reaches PostgreSQL at once.
+          cnpg.io/reload: "true"
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+    - name: medusa-database
+      namespace: commerce
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: medusa-storage
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /medusa-storage
+  targets:
+    - name: medusa-storage
+      namespace: rustfs
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+    - name: medusa-storage
+      namespace: commerce
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: convex
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /convex
+  targets:
+    - name: convex
+      namespace: convex
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: convex-database
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /convex-database
+  targets:
+    - name: convex-database
+      namespace: postgres
+      kind: Secret
+      secretType: kubernetes.io/basic-auth
+      metadata:
+        annotations: {}
+        labels:
+          # A new password reaches PostgreSQL at once.
+          cnpg.io/reload: "true"
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+    - name: convex-database
+      namespace: convex
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: convex-storage
+  namespace: infisical-operator
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator
+  syncOptions:
+    refreshInterval: 5m
+  sources:
+    - projectSlug: platform-lab
+      environmentSlug: prod
+      secretPath: /convex-storage
+  targets:
+    - name: convex-storage
+      namespace: rustfs
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan
+    - name: convex-storage
+      namespace: convex
+      kind: Secret
+      # Kubernetes does not allow an owner in another namespace.
+      creationPolicy: Orphan

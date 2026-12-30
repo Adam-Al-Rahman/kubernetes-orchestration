@@ -154,6 +154,26 @@ spec:
     name: flux-system
   wait: false
 ---
+# What applications under development build on: Convex, and the Valkey and storage of Medusa.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-backends
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+  interval: 5m
+  retryInterval: 1m
+  timeout: 15m
+  path: ./cluster/backends
+  prune: true
+  deletionPolicy: Orphan
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+---
 # HTTPS keeps working while the applications behind it are repaired.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

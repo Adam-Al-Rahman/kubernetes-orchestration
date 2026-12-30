@@ -11,6 +11,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
 CLUSTER = ROOT / "cluster"
+# Made during the first start, because only the new cluster can encrypt them.
+LATER = {"platform-system/bootstrap-secrets.yaml": "task seal-bootstrap", "gateway/ca.yaml": "task https-authority",
+         "apps/postgres-ca.yaml": "task postgres-authority", "backends/postgres-ca.crt": "task postgres-authority"}
 
 
 def run(*args, stdin=None):
@@ -42,6 +45,21 @@ def check_config():
         yield error(result)
 
 
+def not_there_yet():
+    """Matches complaints about what Flux installs before it applies the layer in question."""
+    declared = {name for file in CLUSTER.rglob("*.yaml")
+                for name in re.findall(r"^kind: Namespace\nmetadata:\n  name: (\S+)", file.read_text(), re.M)}
+    versions = set(run(KUBECTL, "api-versions").stdout.split())
+
+    def matches(line):
+        if found := re.search(r'namespaces "([^"]+)" not found', line):
+            return found[1] in declared
+        if found := re.search(r'no matches for kind "[^"]+" in version "([^"]+)"', line):
+            return found[1] not in versions
+        return "ensure CRDs are installed first" in line
+    return matches
+
+
 def check_layers():
     sync = (CLUSTER / "sync/kustomizations.yaml").read_text()
     layers = {(ROOT / path).resolve() for path in re.findall(r"^  path: (\S+)", sync, re.M)}
@@ -49,7 +67,11 @@ def check_layers():
     for folder in sorted(layers ^ folders):
         yield f"{folder.relative_to(ROOT)}: a layer needs both a kustomization.yaml and an entry in cluster/sync"
     online = run(KUBECTL, "get", "--raw", "/readyz").returncode == 0
-    for folder in sorted((layers & folders) | {CLUSTER}):
+    missing = {(CLUSTER / file).parent: task for file, task in LATER.items() if not (CLUSTER / file).exists()}
+    for folder, task in missing.items():
+        print(f"  note  {folder.relative_to(ROOT)} is not checked before: {task}")
+    expected, waiting = not_there_yet(), []
+    for folder in sorted((layers & folders - missing.keys()) | {CLUSTER}):
         built = run(KUBECTL, "kustomize", folder)
         if built.returncode:
             yield f"{folder.relative_to(ROOT)}: {error(built)}"
@@ -57,20 +79,26 @@ def check_layers():
             checked = run(KUBECTL, "apply", "--server-side", "--dry-run=server", "--force-conflicts",
                           "--field-manager=validate", "-f", "-", stdin=built.stdout)
             if checked.returncode:
-                yield f"{folder.relative_to(ROOT)}: {error(checked)}"
+                problems = [line for line in checked.stderr.splitlines() if line.strip() and not expected(line)]
+                if problems or not checked.stderr.strip():
+                    yield f"{folder.relative_to(ROOT)}: " + "\n".join(problems)[-600:]
+                else:
+                    waiting.append(folder.name)
+    if waiting:
+        print(f"  note  only partly checked, because Flux has not installed what they need yet: {', '.join(waiting)}")
     if not online:
         print("  note  the cluster does not answer, so it did not check the manifests")
 
 
 def check_images():
     for file in CLUSTER.rglob("*.yaml"):
-        for image in re.findall(r"^\s*(?:- )?(?:image|imageName): (\S+)$", file.read_text(), re.M):
+        for image in re.findall(r"^\s*(?:- )?(?:image|imageName): (?:&\S+ )?([^\s*]\S*)$", file.read_text(), re.M):
             if "@sha256:" not in image:
                 yield f"{file.relative_to(ROOT)}: {image} has no digest"
 
 
 def check_scripts():
-    shell = sorted((ROOT / "scripts").glob("*.sh"))
+    shell = sorted([*(ROOT / "scripts").glob("*.sh"), *(ROOT / "tests").glob("*.sh")])
     for script in shell:
         result = run("bash", "-n", script)
         if result.returncode:
@@ -79,7 +107,7 @@ def check_scripts():
         result = run("shellcheck", "-S", "warning", *shell)
         if result.returncode:
             yield result.stdout.strip()
-    for script in sorted((ROOT / "scripts").glob("*.py")):
+    for script in sorted([*(ROOT / "scripts").glob("*.py"), *(ROOT / "tests").glob("*.py")]):
         try:
             compile(script.read_text(), script.name, "exec")
         except SyntaxError as problem:

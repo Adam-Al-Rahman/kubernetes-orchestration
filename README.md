@@ -15,6 +15,7 @@ Version 0.1.0 runs on one computer: Ubuntu 26.04 in WSL2 with an NVIDIA GPU. It 
 | Databases | PostgreSQL 18.7 managed by CloudNativePG, Valkey 9.2 |
 | Git, packages, container images | Forgejo 15 LTS |
 | Files (S3) | RustFS 1.1 |
+| Application backends | Convex, and everything [Medusa](docs/backends.md) needs |
 | HTTPS | Caddy, with its own certificate authority limited to `platform.localhost` |
 | Monitoring | VictoriaMetrics, Alertmanager, Grafana; alerts as Windows notifications |
 | GPU | NVIDIA device plugin, managed by klab |
@@ -41,7 +42,7 @@ docs/         how it works and how to operate it
   sudo sshd -t && sudo systemctl reload ssh
   ```
 
-To run your own copy, change these in `k0sctl.yaml`: the address `192.168.0.107`, the SSH user and key, and the repository that Flux reads. The two sealed files (`cluster/platform-system/bootstrap-secrets.yaml` and `cluster/gateway/ca.yaml`) can only be opened by the cluster they were made for: delete them, and steps 3 and 4 create yours.
+To run your own copy, change these in `k0sctl.yaml`: the address `192.168.0.107`, the SSH user and key, and the repository that Flux reads. The three sealed files (`cluster/platform-system/bootstrap-secrets.yaml`, `cluster/gateway/ca.yaml` and `cluster/apps/postgres-ca.yaml`) can only be opened by the cluster they were made for: delete them together with `cluster/backends/postgres-ca.crt`, and steps 3 and 4 create yours.
 
 ## First start
 
@@ -59,8 +60,9 @@ task bootstrap
 # 3. Create and encrypt the first passwords. Commit and push the result.
 task seal-bootstrap
 
-# 4. Create the HTTPS certificate authority. Commit and push the result.
+# 4. Create the certificate authorities of HTTPS and PostgreSQL. Commit and push the results.
 task https-authority
+task postgres-authority
 
 # 5. Let Flux continue, then set up Infisical, which supplies the other passwords.
 task reconcile
@@ -97,6 +99,6 @@ A GPU worker accepts only GPU containers unless you add `--shared`. GPU containe
 - Every namespace, including new ones, refuses all traffic that no policy allows. Platform namespaces also enforce the `restricted` pod security level.
 - Nothing is published to the network. The websites listen on `127.0.0.1` only.
 - Images in the manifests are pinned by digest, charts by version.
-- PostgreSQL accepts encrypted connections only.
+- PostgreSQL accepts encrypted connections only, and lets each application into its own databases only.
 
 Anyone can read this repository. If a secret is ever pushed, replace the secret; deleting the commit is not enough.

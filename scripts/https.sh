@@ -62,6 +62,8 @@ MemoryMax=64M
 EOF
     sudo systemctl daemon-reload
     sudo systemctl enable --now platform-https.socket
+    # Kubernetes and Podman may then use container images from Forgejo.
+    sudo install -D -m 644 "$CERT" /etc/containers/certs.d/git.platform.localhost/ca.crt
     echo "Listening on https://*.platform.localhost (this computer only)."
     ;;
   trust)

@@ -36,8 +36,8 @@ One node with 16 threads, an RTX 3050 (4 GiB) and about 9 GiB of memory for WSL.
 | Component | Licence and hosting | Consequence |
 |---|---|---|
 | Infisical | Open core; code under `ee/` has its own licence | Use only the free features |
-| MedusaJS | MIT, except enterprise code under `ENTERPRISE-LICENSE.md` | Use only the MIT features |
-| Convex | Self-hosted container or binary with PostgreSQL and S3; FSL-1.1-Apache-2.0, so no competing service | No official Kubernetes chart found; we maintain the manifests |
+| MedusaJS | MIT, except enterprise code under `ENTERPRISE-LICENSE.md` | Use only the MIT features. Prepared, see [backends.md](backends.md) |
+| Convex | Self-hosted container or binary with PostgreSQL and S3; FSL-1.1-Apache-2.0, so no competing service | No official Kubernetes chart found; we maintain the manifests. Running, see [backends.md](backends.md) |
 | Vespa | The engine is Apache-2.0; its Kubernetes operator is commercial | Run the open-source container in our own StatefulSet |
 | Strands Agents | Apache-2.0 library | An ordinary app; the model provider may be external |
 | A2UI | Apache-2.0, before version 1.0 | An ordinary web frontend; expect breaking changes |

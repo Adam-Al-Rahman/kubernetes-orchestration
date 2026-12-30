@@ -112,3 +112,33 @@ spec:
         memory: 64Mi
       default:
         memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: commerce
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Defaults for containers that declare no resources.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: convex
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi
