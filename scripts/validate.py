@@ -34,7 +34,7 @@ def project_files():
 
 def check_config():
     if not (ROOT / CONFIG).exists():
-        print(f"  note  {CONFIG} does not exist yet; ./up makes it from the template")
+        print(f"  note  {CONFIG} does not exist yet; task config makes it from the template")
         return
     result = run("klab", "--config", CONFIG, "cluster", "validate")
     if result.returncode:

@@ -33,7 +33,7 @@ No application listens on the network. Databases are reachable with the port-for
 
 ## Network topology
 
-The single node uses SSH loopback (`127.0.0.1`) while Kubernetes uses the address of the WSL network interface. That address can change after a restart; `./up` stops when the configured one no longer exists.
+The single node uses SSH loopback (`127.0.0.1`) while Kubernetes uses the address of the WSL network interface. That address can change after a restart; `task up` stops when the configured one no longer exists.
 
 VXLAN routing is selected to allow future workers on different subnets. It adds encapsulation overhead compared with native routing on a flat L2 network, but is the safer default for a single machine that may later add remote workers.
 

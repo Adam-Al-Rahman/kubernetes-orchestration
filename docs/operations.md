@@ -2,15 +2,16 @@
 
 ## Initial setup
 
-`./up` does all of this, and skips what is done:
+`./up` installs Task when it is missing and runs `task up`, which does all of this and skips what is done. Each step is also a task of its own, see [setting the platform up by hand](manual-setup.md):
 
-1. It checks the machine, and installs missing packages, klab and Task. It creates an SSH key with which klab logs in to this machine.
-2. It makes `.secrets/`: the encryption key of Kubernetes, the first passwords of Infisical, and the certificate authorities of HTTPS and PostgreSQL.
-3. `klab cluster init` makes `k0sctl.yaml` from `k0sctl.template.yaml`. Later changes of the template are carried over to it, and what belongs to the machine stays.
-4. `klab cluster bootstrap` prepares the machine and creates the cluster. This is skipped when nothing changed.
-5. `scripts/secrets.py` puts the first secrets into the cluster. It refuses when the cluster was made with other ones.
-6. Flux deploys the layers. It also allows image builds without root on this machine, and `task runner-setup` lets build jobs log in to Forgejo. In between, `task infisical-setup` creates the Infisical admin, the project, a read-only identity for the Secrets Operator, and random passwords for all applications. Its admin token is saved in `.secrets/infisical-admin-token`.
-7. It opens the websites on this machine, installs the backups, on WSL also the Windows notifications, makes and restores a first backup, and runs `task verify`.
+1. It checks the machine, and installs missing packages and klab (`task machine`). It creates an SSH key with which klab logs in to this machine (`task ssh-key`).
+2. `task secrets` makes `.secrets/`: the encryption key of Kubernetes, the first passwords of Infisical, and the certificate authorities of HTTPS and PostgreSQL.
+3. `task config` lets klab make `k0sctl.yaml` from `k0sctl.template.yaml`. Later changes of the template are carried over to it, and what belongs to the machine stays.
+4. `task cluster` lets klab prepare the machine and create the cluster. This is skipped when nothing changed.
+5. The same task puts the first secrets into the cluster. It refuses when the cluster was made with other ones.
+6. `task apps` waits while Flux deploys the layers. It also allows image builds without root on this machine, and `task runner-setup` lets build jobs log in to Forgejo. In between, `task infisical-setup` creates the Infisical admin, the project, a read-only identity for the Secrets Operator, and random passwords for all applications. Its admin token is saved in `.secrets/infisical-admin-token`.
+7. `task services` opens the websites on this machine, installs the backups, on WSL also the Windows notifications, and makes and restores a first backup.
+8. `task verify` tests everything.
 
 `task dry-run` shows what klab would do to the machine, without changing it.
 
@@ -27,11 +28,11 @@ kubectl -n postgres get secret postgres-app -o jsonpath='{.data.password}' | bas
 3. Commit and push to `main`. Flux applies it within a minute or two; `task reconcile` starts it at once.
 4. Run `task flux-status`, then `task verify`.
 
-To undo a change, revert the commit and push. Changes to `k0sctl.template.yaml` and `security/` are applied with `./up`, not by Flux.
+To undo a change, revert the commit and push. Changes to `k0sctl.template.yaml` and `security/` are applied with `task up`, not by Flux.
 
 ## Move to another repository or folder
 
-Change `url` and `path` under `sync` in `k0sctl.template.yaml` in two separate steps, run `./up` after each, and wait until `task flux-status` shows the new revision in between. Run `task backup` first.
+Change `url` and `path` under `sync` in `k0sctl.template.yaml` in two separate steps, run `task up` after each, and wait until `task flux-status` shows the new revision in between. Run `task backup` first.
 
 ## Check that everything works
 
@@ -59,7 +60,7 @@ On a new machine the platform starts by itself with the computer. To choose, use
 sudo systemctl enable crio k0scontroller platform-https.socket platform-alerts.timer platform-backup.timer platform-restore-test.timer
 ```
 
-`./up` keeps your choice. `task bootstrap` and `klab cluster apply` may turn automatic start on again.
+`task up` keeps your choice. `task bootstrap` and `klab cluster apply` may turn automatic start on again.
 
 ## See the cluster in a browser
 
@@ -93,7 +94,7 @@ To also get e-mail or chat messages, add a receiver to `cluster/monitoring/confi
 ```bash
 task validate
 task dry-run
-./up
+task up
 task start
 task stop
 task status
@@ -168,7 +169,7 @@ kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdic
 
 ## Changing kubelet settings
 
-Run `./up` after editing `workerProfiles` in `k0sctl.template.yaml`, then restart k0s once more with `sudo systemctl restart k0scontroller`. The kubelet reads its profile before k0s has stored the new one, so the first restart still uses the old values.
+Run `task up` after editing `workerProfiles` in `k0sctl.template.yaml`, then restart k0s once more with `sudo systemctl restart k0scontroller`. The kubelet reads its profile before k0s has stored the new one, so the first restart still uses the old values.
 
 ## Memory and swap on WSL
 

@@ -2,6 +2,12 @@ version: '3'
 
 vars:
   CONFIG: k0sctl.yaml
+  KLAB_VERSION: 0.2.0
+  # Installed here by `task machine`, which may not be in PATH yet.
+  KLAB:
+    sh: if [ -x "$HOME/.local/bin/klab" ]; then printf '%s' "$HOME/.local/bin/klab"; else printf klab; fi
+  SSH_KEY: '{{.HOME}}/.ssh/kubernetes-lab'
+  CLUSTER_KUBECONFIG: '{{.ROOT_DIR}}/.klab/kubeconfig/platform-lab.yaml'
   # The node's address and login are written down once, in k0sctl.yaml.
   NODE_ENV:
     sh: |
@@ -19,21 +25,176 @@ vars:
 env:
   KUBECONFIG:
     # Written by klab during bootstrap (named after metadata.name).
-    sh: 'printf "%s" "${KUBECONFIG:-{{.ROOT_DIR}}/.klab/kubeconfig/platform-lab.yaml}"'
+    sh: 'printf "%s" "${KUBECONFIG:-{{.CLUSTER_KUBECONFIG}}}"'
 
 tasks:
   default:
     desc: Show available commands
     cmds:
-      - task --list-all
+      - task --list
 
   up:
-    desc: Build the platform on this machine, or bring it up to date (the same as ./up)
+    desc: 'Build the platform on this machine, or bring it up to date. Usage: task up [COPY=/path/on/another/drive] [GPU=none] [ADDRESS=ip]'
+    preconditions:
+      - sh: mkdir -p .klab && flock -n .klab/up.lock true
+        msg: task up is already running.
     cmds:
-      - ./up {{.CLI_ARGS}}
+      # Always this cluster, whatever KUBECONFIG says.
+      - >-
+        PATH="$HOME/.local/bin:$PATH" KUBECONFIG="{{.CLUSTER_KUBECONFIG}}" flock -n -o .klab/up.lock task steps
+        COPY={{.COPY | default "" | shellQuote}} GPU={{.GPU | default "" | shellQuote}} ADDRESS={{.ADDRESS | default "" | shellQuote}}
+
+  # What `task up` does. Each line is a new process, because it uses what the one before it made.
+  # docs/manual-setup.md explains them one by one.
+  steps:
+    cmds:
+      - task machine
+      - task ssh-key
+      - task secrets
+      - task config GPU={{.GPU | default "" | shellQuote}} ADDRESS={{.ADDRESS | default "" | shellQuote}}
+      - task cluster
+      - task apps
+      - task services COPY={{.COPY | default "" | shellQuote}}
+      # A changed setting restarts parts of Kubernetes. This waits until everything is ready again.
+      - task start
+      - task verify
+      - cmd: |
+          cat <<'TEXT'
+
+          The platform is running:
+            https://git.platform.localhost       https://secrets.platform.localhost
+            https://grafana.platform.localhost   https://storage.platform.localhost
+          Logins: task show-admin, task show-login APP=grafana (or forgejo)
+          Once, so that browsers trust these addresses: task https-trust
+
+          Keep a copy of the folder .secrets/ in a safe place outside this machine.
+          TEXT
+        silent: true
+
+  machine:
+    desc: 'Step 1: check this machine, and install missing packages and klab'
+    preconditions:
+      - sh: '[ "$(id -u)" -ne 0 ]'
+        msg: Run this as your own user, not as root.
+      - sh: '[ "$(ps -p 1 -o comm=)" = systemd ]'
+        msg: "systemd is not running. On WSL: put 'systemd=true' under [boot] in /etc/wsl.conf, run 'wsl --shutdown' in Windows, and start again."
+      - sh: sudo -n true
+        msg: |-
+          This needs sudo without a password. To allow it for your user:
+            echo "$(id -un) ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/90-platform
+    cmds:
+      - bash ./scripts/machine.sh
+      - task: klab-install
+
+  klab-install:
+    internal: true
+    status:
+      # This version or a newer one is there.
+      - have=$({{.KLAB}} --version | awk '{print $2}') && [ -n "$have" ] && [ "$(printf '%s\n' {{.KLAB_VERSION}} "$have" | sort -V | head -n 1)" = {{.KLAB_VERSION}} ]
+    cmds:
+      - bash ./scripts/install-klab.sh {{.KLAB_VERSION}}
+
+  ssh-key:
+    desc: 'Step 2: let klab log in to this machine over SSH'
+    cmds:
+      - SSH_KEY="{{.SSH_KEY}}" bash ./scripts/ssh-key.sh
+
+  secrets:
+    desc: 'Step 3: make the first passwords and certificates that are missing in .secrets/'
+    cmds:
+      - python3 -I ./scripts/secrets.py create
+
+  config:
+    desc: 'Step 4: make k0sctl.yaml from the template, or carry its changes over. Usage: task config [GPU=none] [ADDRESS=ip]'
+    cmds:
+      - >-
+        KLAB="{{.KLAB}}" CONFIG="{{.CONFIG}}" SSH_KEY="{{.SSH_KEY}}" bash ./scripts/config.sh
+        {{if .GPU}}--gpu {{.GPU | shellQuote}}{{end}}
+        {{if .ADDRESS}}--private-address {{.ADDRESS | shellQuote}}{{end}}
+
+  cluster:
+    desc: 'Step 5: create the cluster, or apply changes of k0sctl.yaml and security/'
+    preconditions:
+      - sh: test -e "{{.CONFIG}}"
+        msg: "{{.CONFIG}} is missing. Run: task config"
+    cmds:
+      - task: cluster-wake
+      - task: cluster-apply
+      - KUBECONFIG="{{.CLUSTER_KUBECONFIG}}" KUBECTL="{{.KUBECTL_DIR}}/kubectl" python3 -I ./scripts/secrets.py load
+
+  # Start a platform that is turned off, so that it is changed and not installed again.
+  cluster-wake:
+    internal: true
+    status:
+      - >-
+        ! systemctl cat k0scontroller.service || [ ! -e "{{.CLUSTER_KUBECONFIG}}" ] ||
+        "{{.KUBECTL_DIR}}/kubectl" --kubeconfig "{{.CLUSTER_KUBECONFIG}}" get --raw /readyz
+    cmds:
+      - >-
+        KUBECONFIG="{{.CLUSTER_KUBECONFIG}}" KUBECTL="{{.KUBECTL_DIR}}/kubectl" bash ./scripts/platform.sh start ||
+        echo "Not everything started. Trying to repair it."
+
+  cluster-apply:
+    internal: true
+    vars:
+      FINGERPRINT: cat "{{.CONFIG}}" security/*.yaml | sha256sum | cut -d' ' -f1
+    status:
+      - '[ "$(cat .klab/applied.sha256)" = "$({{.FINGERPRINT}})" ]'
+      - '"{{.KUBECTL_DIR}}/kubectl" --kubeconfig "{{.CLUSTER_KUBECONFIG}}" get --raw /readyz'
+    cmds:
+      # Applying must not change whether Kubernetes starts with the computer.
+      - |
+        set -e
+        boot=$(systemctl is-enabled k0scontroller.service 2>/dev/null || true)
+        "{{.KLAB}}" --config "{{.CONFIG}}" cluster bootstrap --yes
+        if [ "$boot" = disabled ]; then sudo systemctl disable -q k0scontroller.service crio.service; fi
+      # Afterwards, because klab may have added to the file.
+      - '{{.FINGERPRINT}} > .klab/applied.sha256'
+
+  apps:
+    desc: 'Step 6: let Flux install all applications, and give them their passwords'
+    cmds:
+      - task: reconcile
+      # Before the layer platform-ci, which uses it.
+      - KUBECTL="{{.KUBECTL}}" bash ./scripts/install-build-profiles.sh
+      - KUBECTL="{{.KUBECTL}}" bash ./scripts/wait-layers.sh platform-core
+      - cmd: |
+          for _ in $(seq 120); do
+            [ -n "$("{{.KUBECTL}}" -n infisical-operator get secret infisical-token-reviewer-token -o jsonpath='{.data.token}' 2>/dev/null)" ] && break
+            sleep 3
+          done
+        silent: true
+      - '"{{.KUBECTL}}" -n infisical rollout status deploy/infisical-infisical-standalone-infisical --timeout=10m'
+      - task: infisical-setup
+      - >-
+        KUBECTL="{{.KUBECTL}}" bash ./scripts/wait-layers.sh platform-system platform-operators platform-data
+        platform-core platform-secrets platform-apps platform-gateway platform-monitoring
+      - task: runner-setup
+      - task: reconcile
+      - KUBECTL="{{.KUBECTL}}" bash ./scripts/wait-layers.sh platform-ci
+
+  services:
+    desc: 'Step 7: open the websites, install backups and alerts, and make a first backup. Usage: task services [COPY=/path/on/another/drive]'
+    cmds:
+      - task: https-install
+      - task: backup-install
+        vars: {COPY: '{{.COPY | default ""}}'}
+      - if [ -x /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe ]; then task alerts-install; fi
+      - task: backup-first
+        vars: {COPY: '{{.COPY | default ""}}'}
+
+  # Skipped when there is a backup from the last 20 hours and no new folder was chosen.
+  backup-first:
+    internal: true
+    status:
+      - '[ -z {{.COPY | shellQuote}} ]'
+      - last=$(jq -er .backup /var/lib/platform-backup/status.json) && [ "$(date -d "$last" +%s)" -ge "$(date -d '-20 hours' +%s)" ]
+    cmds:
+      - task: backup
+      - task: backup-test
 
   bootstrap:
-    desc: Apply only the cluster itself (k0sctl.yaml); ./up does this when it changed
+    desc: Apply k0sctl.yaml even when nothing changed; task cluster does it only after a change
     cmds:
       - klab --config {{.CONFIG}} cluster bootstrap {{.CLI_ARGS}}
 
@@ -45,8 +206,8 @@ tasks:
   dry-run:
     desc: Discover the host and show klab's provisioning plan without changing it
     cmds:
-      - task validate
-      - klab --config {{.CONFIG}} cluster bootstrap --dry-run
+      - '"{{.KLAB}}" --config {{.CONFIG}} cluster validate'
+      - '"{{.KLAB}}" --config {{.CONFIG}} cluster bootstrap --dry-run'
 
   start:
     desc: Start the whole platform and wait until every application is ready
@@ -67,7 +228,7 @@ tasks:
       - '"{{.KUBECTL}}" get pvc -A'
 
   verify:
-    desc: Test every service, its connections and its security, and list what is missing for production
+    desc: 'Step 8: test every service, its connections and its security, and list what is missing for production'
     cmds:
       - KUBECTL="{{.KUBECTL}}" KLAB_CONFIG="{{.CONFIG}}" python3 -I ./scripts/verify.py
 
@@ -110,13 +271,14 @@ tasks:
     desc: Ask Flux to reconcile the Git repository now
     cmds:
       # A new cluster needs a few minutes to install Flux.
-      - |
-        for _ in $(seq 120); do
-          "{{.KUBECTL}}" -n flux-system get gitrepository,kustomization flux-system >/dev/null 2>&1 && exit 0
-          sleep 5
-        done
-        echo "Flux is not installed after 10 minutes. Run: task logs" >&2
-        exit 1
+      - cmd: |
+          for _ in $(seq 120); do
+            "{{.KUBECTL}}" -n flux-system get gitrepository,kustomization flux-system >/dev/null 2>&1 && exit 0
+            sleep 5
+          done
+          echo "Flux is not installed after 10 minutes. Run: task logs" >&2
+          exit 1
+        silent: true
       - '"{{.KUBECTL}}" -n flux-system annotate gitrepository flux-system reconcile.fluxcd.io/requestedAt="$(date -u +%FT%TZ)" --overwrite'
       - '"{{.KUBECTL}}" -n flux-system annotate kustomization --all reconcile.fluxcd.io/requestedAt="$(date -u +%FT%TZ)" --overwrite'
 
@@ -226,7 +388,7 @@ tasks:
   backup-install:
     desc: 'Choose where the second copy of the backups goes. Usage: task backup-install COPY=/path/on/another/drive'
     cmds:
-      - BACKUP_COPY='{{.COPY}}' bash ./scripts/install-backup.sh
+      - BACKUP_COPY={{.COPY | default "" | shellQuote}} bash ./scripts/install-backup.sh
 
   backup:
     desc: Back up everything now (also runs every 6 hours)

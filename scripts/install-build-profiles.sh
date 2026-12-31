@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Let build jobs build images without root (cluster/ci). Safe to repeat. Run by ./up.
+# Let build jobs build images without root (cluster/ci). Safe to repeat. Run by `task apps`.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 KUBECTL="${KUBECTL:-kubectl}"

@@ -18,7 +18,7 @@ Backups run by themselves every 6 hours, encrypted with [restic](https://restic.
 Neither protects against losing the computer. For that, set `COPY` to an external drive or a mounted network drive. Kept: the last 4 backups, 7 daily, 4 weekly and 6 monthly.
 
 ```bash
-task backup-install COPY=/mnt/c/Users/<you>/platform-lab-backups   # or: ./up --copy ...
+task backup-install COPY=/mnt/c/Users/<you>/platform-lab-backups   # or: task up COPY=...
 task backup          # now
 task backup-test     # restore the newest backup elsewhere and check it; also runs every Sunday
 ```

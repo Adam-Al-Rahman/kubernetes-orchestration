@@ -43,7 +43,7 @@ Jobs run one at a time and others wait. More memory allows more: raise `maxRepli
 
 - Each job gets a new pod in a user namespace of its own, and nothing is kept afterwards. Its login to Forgejo works for that one job.
 - A job reaches Forgejo and public addresses. It cannot reach the databases, Infisical, RustFS, Kubernetes, this computer or your network, and holds no Kubernetes login. `task verify` tests this with a real build.
-- Images are built without root and without a privileged container. The builder may use a few more system calls than other containers, listed in `security/image-builds.json`; `./up` installs that file.
+- Images are built without root and without a privileged container. The builder may use a few more system calls than other containers, listed in `security/image-builds.json`; `task apps` installs that file.
 - Whoever can push to a repository can run code in a job and use that repository's secrets.
 - KEDA's token can read Forgejo's administration data but change nothing. KEDA has permissions in its own namespace and in `forgejo-runner` only.
 
@@ -53,4 +53,4 @@ Jobs run one at a time and others wait. More memory allows more: raise `maxRepli
 
 ## Machines
 
-`./up` prepares the machine it runs on. On another machine of the cluster, copy `security/image-builds.json` to `/var/lib/k0s/kubelet/seccomp/`, and with AppArmor also load `security/image-builds.apparmor`.
+`task up` prepares the machine it runs on. On another machine of the cluster, copy `security/image-builds.json` to `/var/lib/k0s/kubelet/seccomp/`, and with AppArmor also load `security/image-builds.apparmor`.

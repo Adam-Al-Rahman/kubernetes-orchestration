@@ -1,6 +1,6 @@
-# The cluster, for any machine. `./up` makes k0sctl.yaml from this file: klab replaces
+# The cluster, for any machine. `task config` makes k0sctl.yaml from this file: klab replaces
 # the KLAB_ words with what it finds on the machine, and adds NVIDIA support when it has
-# a GPU. Edit this file, not k0sctl.yaml; `./up` carries your changes over.
+# a GPU. Edit this file, not k0sctl.yaml; `task up` carries your changes over.
 apiVersion: k0sctl.k0sproject.io/v1beta1
 kind: Cluster
 metadata:

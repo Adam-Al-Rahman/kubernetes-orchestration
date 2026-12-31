@@ -1,43 +1,50 @@
 # Setting the platform up by hand
 
-`./up` does all of this for you. Follow this page instead to see what each step does and which file decides it. Run everything from this folder, in one terminal. Do not go on when a check fails.
+`task up` runs these eight steps one after another. Follow this page to run them yourself and see what each one does and which file decides it. Every step is a task; to see what it runs, find its name in `Taskfile.yaml`, or run it with `--dry`, for example `task --dry machine`.
 
-The order is always the same: machine → passwords → cluster → Flux → applications → backups → test.
+Run everything from this folder. Do not go on when a step fails: solve what it says and run it again. Each step skips what is already done.
 
-## 1. Tools
+| Step | Command | Result |
+|---|---|---|
+| 1 | `task machine` | The programs are installed |
+| 2 | `task ssh-key` | klab can log in |
+| 3 | `task secrets` | `.secrets/` |
+| 4 | `task config` | `k0sctl.yaml` |
+| 5 | `task cluster` | An empty Kubernetes cluster with network, disks and Flux |
+| 6 | `task apps` | All applications |
+| 7 | `task services` | Websites, backups and alerts |
+| 8 | `task verify` | Proof that it works |
 
-```bash
-sudo apt-get install -y curl git jq tar openssl restic python3 openssh-server libnss-myhostname
-klab --version && task --version
-```
+The steps need Task itself. `./up` installs it on a new machine, but then runs all steps. To do only the first part, install Task from [its website](https://taskfile.dev/docs/installation).
 
-klab prepares machines, Task runs the commands in `Taskfile.yaml`. When one is missing, its download address and checksum are at the top of `up`.
-
-**Read:** `Taskfile.yaml`. `task` lists every command.
-
-## 2. Let klab log in to this machine
-
-klab works over SSH, also on its own machine, so that adding a second machine works the same way.
-
-```bash
-ssh-keygen -t ed25519 -N '' -C "klab on $(uname -n)" -f ~/.ssh/kubernetes-lab
-echo "from=\"127.0.0.1,::1\" $(cat ~/.ssh/kubernetes-lab.pub)" >> ~/.ssh/authorized_keys
-chmod 600 ~/.ssh/authorized_keys
-```
-
-`from=` makes the key useless from any other machine.
-
-**Check:** both must work without asking for a password.
+## 1. The machine
 
 ```bash
-ssh -i ~/.ssh/kubernetes-lab -o BatchMode=yes -o StrictHostKeyChecking=accept-new 127.0.0.1 echo SSH works
-sudo -n echo sudo works
+task machine
 ```
+
+Checks that systemd runs and that `sudo` works without a password. Then it installs the packages that are missing, and klab, the program that prepares machines for Kubernetes.
+
+**Check:** `klab --version`
+
+**Read:** `Taskfile.yaml` from the top to `machine`, then `scripts/machine.sh`. `preconditions` are what must be true before a task starts; `status` tells that its work is already done.
+
+## 2. Let klab log in
+
+```bash
+task ssh-key
+```
+
+klab works over SSH, also on its own machine, so that adding a second machine works the same way. This makes the key `~/.ssh/kubernetes-lab`, or uses the one you made there, and allows it in `~/.ssh/authorized_keys`, only for connections from this machine. It stops when your SSH server accepts passwords.
+
+**Check:** `ssh -i ~/.ssh/kubernetes-lab 127.0.0.1 echo it works`
+
+**Read:** `scripts/ssh-key.sh`.
 
 ## 3. First passwords and certificates
 
 ```bash
-python3 -I scripts/secrets.py create
+task secrets
 ls -l .secrets
 ```
 
@@ -47,7 +54,7 @@ ls -l .secrets
 | `infisical-recovery.txt` | First login, encryption key and database passwords of Infisical |
 | `platform-ca.*` | Signs the certificates of the `*.platform.localhost` websites |
 | `postgres-ca.*` | Signs PostgreSQL's certificate |
-| `backup-password.txt` | Opens the backups; step 9 makes it when it does not exist |
+| `backup-password.txt` | Opens the backups; step 7 makes it when it does not exist |
 
 These are the only secrets you keep yourself. Infisical makes and keeps all others. Git ignores this folder.
 
@@ -56,13 +63,11 @@ These are the only secrets you keep yourself. Infisical makes and keeps all othe
 ## 4. The cluster's configuration
 
 ```bash
-mkdir -p .klab
-klab --config k0sctl.yaml cluster init --template k0sctl.template.yaml --key ~/.ssh/kubernetes-lab
-cp k0sctl.template.yaml .klab/k0sctl.template.yaml
+task config
 diff k0sctl.template.yaml k0sctl.yaml
 ```
 
-`diff` shows what belongs to your machine: its address, login and GPU. The copy in `.klab/` lets `./up` carry later changes of the template over.
+`diff` shows what klab filled in for your machine: its address, login and GPU. Add `GPU=none` to leave the GPU out. When the template changes later, the same command carries the change over.
 
 **Read:** `k0sctl.template.yaml`, the most important file. Its parts:
 
@@ -78,49 +83,37 @@ diff k0sctl.template.yaml k0sctl.yaml
 
 The three copied files are `security/audit-policy.yaml`, `security/pod-security.yaml` and `.secrets/encryption-config.yaml`.
 
-## 5. Create the cluster
+## 5. The cluster
 
 ```bash
-klab --config k0sctl.yaml cluster validate
-klab --config k0sctl.yaml cluster bootstrap --dry-run
-klab --config k0sctl.yaml cluster bootstrap --yes
+task dry-run
+task cluster
 ```
 
-The dry run shows what klab would change on the machine. The last command installs CRI-O and crun (they run containers), prepares the GPU, installs k0s, and waits for the network.
+The dry run only shows what klab would change on the machine. `task cluster` does it: klab installs CRI-O and crun (they run containers), prepares the GPU, installs k0s, and waits for the network. Then the first secrets go into the cluster, where Flux waits for them.
 
-Then make `kubectl` available in this terminal, and record what was applied, so that `./up` can continue from here later:
+**Check:** `task status` shows the node as `Ready`.
+
+To use `kubectl` in a terminal:
 
 ```bash
 export KUBECONFIG="$PWD/.klab/kubeconfig/platform-lab.yaml"
 export PATH="$HOME/.local/share/klab/tools/kubectl/v1.36.8:$PATH"
-cat k0sctl.yaml security/*.yaml | sha256sum | cut -d' ' -f1 > .klab/applied.sha256
 ```
 
-**Check:** the node is `Ready`.
+## 6. The applications
 
 ```bash
-kubectl get nodes -o wide
-kubectl get pods -A
+task apps
 ```
 
-## 6. Give the cluster its first secrets
-
-```bash
-python3 -I scripts/secrets.py load
-bash scripts/install-build-profiles.sh
-```
-
-Flux has already started and waits for these. The second command allows image builds without root; see [builds.md](builds.md).
-
-**Check:** `kubectl -n infisical get secrets` lists `infisical-secrets`, `infisical-postgres` and `infisical-valkey`.
-
-## 7. Watch Flux install the platform
+Flux downloads several GB. To watch it, set `kubectl` up in a second terminal as in step 5, and run:
 
 ```bash
 kubectl -n flux-system get kustomizations --watch
 ```
 
-Flux downloads several GB. Each layer waits for the ones it needs, as written in `cluster/sync/kustomizations.yaml`:
+Each layer waits for the ones it needs, as written in `cluster/sync/kustomizations.yaml`:
 
 | Layer | Folder in `cluster/` | What it installs |
 |---|---|---|
@@ -134,43 +127,28 @@ Flux downloads several GB. Each layer waits for the ones it needs, as written in
 | `platform-gateway` | `gateway` | HTTPS (Caddy) |
 | `platform-monitoring` | `monitoring` | VictoriaMetrics, alerts and Grafana |
 
-It stops at `platform-secrets`: Infisical runs, but is still empty. Press Ctrl+C when `platform-core` says `True`.
+In between, the task does what Flux cannot:
 
-**Read:** one folder for each layer you see appear. `network-policies.yaml` shows who may talk to whom.
-
-## 8. Fill Infisical, then connect the build jobs
-
-```bash
-kubectl -n infisical rollout status deploy/infisical-infisical-standalone-infisical --timeout=10m
-task infisical-setup
-kubectl -n flux-system wait kustomization/platform-apps --for=condition=Ready --timeout=30m
-task runner-setup
-task reconcile
-kubectl -n flux-system wait kustomization --all --for=condition=Ready --timeout=30m
-```
-
-`task infisical-setup` creates the admin, the project, a read-only login for the operator, and random passwords for every application. After it the other layers continue. `task runner-setup` gives KEDA and the build jobs their login to Forgejo.
+- It allows image builds without root on this machine (`security/image-builds.*`).
+- When `platform-core` is ready, it fills Infisical, which is still empty: the admin, the project, a read-only login for the operator, and random passwords for every application. The other layers wait for this. Alone: `task infisical-setup`.
+- When Forgejo runs, it gives KEDA and the build jobs their login. Alone: `task runner-setup`.
 
 **Check:** `task flux-status` says `True` everywhere.
 
-**Read:** `scripts/infisical-setup.py` and `cluster/platform-secrets/infisical-operator.yaml`. Together they show the way of a password: Infisical → operator → Kubernetes Secret → application.
+**Read:** one folder for each layer you see appear. `cluster/platform-system/network-policies.yaml` shows who may talk to whom. `scripts/infisical-setup.py` and `cluster/platform-secrets/infisical-operator.yaml` show the way of a password: Infisical → operator → Kubernetes Secret → application.
 
-## 9. Websites, backups and alerts
+## 7. Websites, backups and alerts
 
 ```bash
-task https-install
+task services COPY=/path/on/another/drive
 task https-trust
-task backup-install COPY=/path/on/another/drive
-task backup
-task backup-test
-task alerts-install   # only on WSL
 ```
 
-`COPY` is a folder on another drive for the second copy. When it already holds backups, `.secrets/backup-password.txt` must be the password of those.
+`COPY` is a folder on another drive for the second copy of the backups. When it already holds backups, `.secrets/backup-password.txt` must be the password of those. The task runs `https-install`, `backup-install` and, on WSL, `alerts-install`, then makes a first backup and tests that it can be restored. `task https-trust` makes your browser trust the websites; Windows asks you to confirm.
 
 **Read:** `cluster/gateway/Caddyfile` (websites), `scripts/platform-backup.py` (what is saved), `cluster/monitoring/config/rules.yaml` (alerts).
 
-## 10. Test everything
+## 8. Test everything
 
 ```bash
 task verify
@@ -193,4 +171,4 @@ sudo systemctl disable k0scontroller crio platform-https.socket platform-alerts.
 | The cluster does not start | `task logs` |
 | A layer stays `False` | `task flux-status`, then `kubectl -n flux-system describe kustomization NAME` |
 | A pod does not start | `kubectl -n NAMESPACE describe pod NAME` |
-| You want the rest done for you | `./up` continues from any step after step 5 |
+| You want the rest done for you | `task up` continues after any step |

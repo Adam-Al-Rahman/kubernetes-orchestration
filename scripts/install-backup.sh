@@ -8,7 +8,7 @@ PASSWORD="$ROOT/.secrets/backup-password.txt"
 COPY="${BACKUP_COPY:-}"
 CONFIG=/etc/platform-backup/config.json
 
-command -v restic >/dev/null || { echo "restic is not installed. Run: ./up" >&2; exit 1; }
+command -v restic >/dev/null || { echo "restic is not installed. Run: task machine" >&2; exit 1; }
 # Without a new choice, the second copy stays where it is.
 if [[ -z "$COPY" ]] && sudo test -f "$CONFIG"; then COPY="$(sudo cat "$CONFIG" | jq -r '.copy // ""')"; fi
 umask 077

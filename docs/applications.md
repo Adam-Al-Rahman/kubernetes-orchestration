@@ -5,7 +5,7 @@ The platform runs without any application. Each one is an extra part that can be
 ## Two ways
 
 - **Its own private repository on Forgejo**, for your own code. A namespace, a `GitRepository` and a `Kustomization` with a service account that may change only that namespace are enough. Backups save this connection, and `task restore` brings it back.
-- **A folder in `cluster/`** of this repository, for ready-made software. Add it as a layer to `cluster/sync/kustomizations.yaml` and to the list of layers in `./up`. This repository is public, so no private code belongs here.
+- **A folder in `cluster/`** of this repository, for ready-made software. Add it as a layer to `cluster/sync/kustomizations.yaml` and to the list of layers of `apps` in `Taskfile.yaml`. This repository is public, so no private code belongs here.
 
 ## What it may need
 
