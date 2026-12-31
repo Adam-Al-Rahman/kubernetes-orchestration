@@ -152,7 +152,8 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  wait: false
+  # ./up starts the backups after this layer, and those need all of it.
+  wait: true
 ---
 # HTTPS keeps working while the applications behind it are repaired.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
