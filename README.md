@@ -24,7 +24,8 @@ One command builds it on any suitable Linux machine; nothing in this repository 
 Exact versions and the reasons for them are in [docs/versions.md](docs/versions.md).
 
 ```text
-up                    builds or updates the platform on this machine
+up                    installs Task on a new machine, then runs `task up`
+Taskfile.yaml         every command, and the steps that build the platform
 k0sctl.template.yaml  Kubernetes settings, and what must exist before Flux
 cluster/      everything Flux deploys, one folder per layer
 security/     API server audit and pod security settings
@@ -43,7 +44,7 @@ cd kubernetes-orchestration
 ./up
 ```
 
-`./up` installs what is missing, finds the machine's address and GPU, makes passwords and certificates, creates the cluster, lets Flux deploy everything, starts the backups, and tests the result. If it stops, solve what it says and run it again: it continues. Add `--copy /path/on/another/drive` to keep a second copy of the backups there.
+`./up` only makes sure that Task is there, and then runs `task up`. That installs what is missing, finds the machine's address and GPU, makes passwords and certificates, creates the cluster, lets Flux deploy everything, starts the backups, and tests the result. If it stops, solve what it says and run it again: it continues. Add `COPY=/path/on/another/drive` to keep a second copy of the backups there.
 
 Afterwards:
 
@@ -51,7 +52,7 @@ Afterwards:
 task https-trust   # once, so that browsers trust the platform's websites
 task verify        # test every service, connection and restriction
 task stop          # turn everything off; task start turns it on
-./up               # after a `git pull`: apply the changes that Flux does not
+task up            # after a `git pull`: apply the changes that Flux does not
 ```
 
 To do each step yourself and learn what it does, follow [setting the platform up by hand](docs/manual-setup.md).
@@ -70,7 +71,7 @@ More in [backups and recovery](docs/backups-and-recovery.md).
 
 To change the platform itself, fork this repository, put its address in `k0sctl.template.yaml` (`sync.url`), and let Flux read your fork.
 
-The address of the machine must not change. If your router or cloud gives it out by DHCP, reserve it there; `./up` warns about this.
+The address of the machine must not change. If your router or cloud gives it out by DHCP, reserve it there; `task up` warns about this.
 
 ## Adding and removing machines
 

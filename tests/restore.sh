@@ -8,7 +8,7 @@ FROM="$(realpath "$1")"
 . "$(dirname "${BASH_SOURCE[0]}")/machine.sh"
 
 step "Build an empty platform: ./up"
-./up --copy /mnt/copy/platform
+./up COPY=/mnt/copy/platform
 
 step "Restore the backup of the other machine"
 mkdir "$WORK/backup"

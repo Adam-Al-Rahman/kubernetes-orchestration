@@ -23,7 +23,7 @@ interrupt() {
 interrupt > "$WORK/interrupted" 2>&1 &
 
 step "Build everything: ./up"
-./up --copy /mnt/copy/platform
+./up COPY=/mnt/copy/platform
 cat "$WORK/interrupted"
 grep -q 'lock 1$' "$WORK/interrupted"
 [ -z "$(git status --porcelain)" ] || { echo "./up changed files that are in Git:"; git status --short; exit 1; }

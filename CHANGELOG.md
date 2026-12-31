@@ -4,7 +4,7 @@ This project follows [semantic versioning](https://semver.org).
 
 ## Unreleased
 
-- **`./up` builds the whole platform on any suitable machine with one command**, and brings an existing one up to date. It replaces about ten manual steps and needs no commits.
+- **`./up` builds the whole platform on any suitable machine with one command**, and brings an existing one up to date. It replaces about ten manual steps and needs no commits. It only installs Task and runs `task up`; every step is a task of its own, described in `docs/manual-setup.md`.
 - Nothing in Git belongs to one machine any more. Passwords and certificates are made on the machine, `k0sctl.yaml` comes from `k0sctl.template.yaml`, and Sealed Secrets is removed.
 - ARM machines are supported and tested. A GPU, Windows and a second backup drive are optional.
 - `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
