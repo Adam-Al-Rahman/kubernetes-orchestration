@@ -73,7 +73,7 @@ data check "$WORK/expected.json"
 
 step "Finish a restore that stopped halfway"
 data change "$WORK/expected.json"
-k -n postgres exec postgres-1 -c postgres -- psql -Xqc 'alter database shop_dev rename to restore_old_shop_dev'
+k -n postgres exec postgres-1 -c postgres -- psql -Xqc 'alter database app rename to restore_old_app'
 if task backup; then echo "a half-restored platform was backed up" >&2; exit 1; fi
 task restore SNAPSHOT="$snapshot" -- --yes --without-backup
 data check "$WORK/expected.json"

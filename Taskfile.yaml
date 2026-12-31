@@ -181,12 +181,6 @@ tasks:
         export PGPASSWORD PGSSLMODE=require
         harlequin -a postgres "postgresql://app@$address:5432/app"
 
-  convex-key:
-    desc: Print the Convex admin key, for its dashboard and for the .env.local of a Convex project
-    silent: true
-    cmds:
-      - '"{{.KUBECTL}}" -n convex exec deploy/convex -c convex -- ./generate_admin_key.sh'
-
   port-forward-forgejo-ssh:
     desc: Forward Forgejo SSH to localhost:30022
     cmds:

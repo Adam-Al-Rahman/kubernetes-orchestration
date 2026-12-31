@@ -15,7 +15,6 @@ One command builds it on any suitable Linux machine; nothing in this repository 
 | Databases | PostgreSQL 18.7 managed by CloudNativePG, Valkey 9.2 |
 | Git, packages, container images | Forgejo 15 LTS |
 | Files (S3) | RustFS 1.1 |
-| Application backends | Convex, and everything [Medusa](docs/backends.md) needs |
 | HTTPS | Caddy, with its own certificate authority limited to `platform.localhost` |
 | Monitoring | VictoriaMetrics, Alertmanager, Grafana; alerts as Windows notifications |
 | GPU | NVIDIA device plugin, managed by klab |

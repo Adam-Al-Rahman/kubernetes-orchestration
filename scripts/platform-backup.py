@@ -115,7 +115,12 @@ def connections():
         item.pop("status", None)
         item.get("spec", {}).pop("suspend", None)
     unique = {(i["kind"], i["metadata"]["namespace"], i["metadata"]["name"]): i for i in found}
-    return {"machine": platform.machine(), "objects": list(unique.values())}
+    used = {i["metadata"]["namespace"] for i in found}
+    namespaces = [{"apiVersion": "v1", "kind": "Namespace", "metadata": {
+        "name": n["metadata"]["name"], "labels": {k: v for k, v in n["metadata"].get("labels", {}).items()
+                                                  if not k.startswith(("kubernetes.io/", "kustomize.toolkit.fluxcd.io/"))}}}
+        for n in objects("namespaces") if n["metadata"]["name"] in used]
+    return {"machine": platform.machine(), "namespaces": namespaces, "objects": list(unique.values())}
 
 
 def backup():

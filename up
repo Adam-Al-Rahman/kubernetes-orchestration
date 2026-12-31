@@ -216,7 +216,7 @@ for _ in $(seq 120); do
 done
 "$KUBECTL" -n infisical rollout status deploy/infisical-infisical-standalone-infisical --timeout=10m >/dev/null
 task infisical-setup
-for name in platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-backends platform-gateway platform-monitoring; do
+for name in platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-gateway platform-monitoring; do
   layer "$name"
 done
 
@@ -239,8 +239,8 @@ cat <<'TEXT'
 
 The platform is running:
   https://git.platform.localhost       https://secrets.platform.localhost
-  https://grafana.platform.localhost   https://convex-dashboard.platform.localhost
-Logins: task show-admin, task show-login APP=grafana (or forgejo), task convex-key
+  https://grafana.platform.localhost   https://storage.platform.localhost
+Logins: task show-admin, task show-login APP=grafana (or forgejo)
 Once, so that browsers trust these addresses: task https-trust
 
 Keep a copy of the folder .secrets/ in a safe place outside this machine.

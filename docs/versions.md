@@ -17,7 +17,6 @@ Checked on **29 December 2026**. Pins are deliberate, not unqualified `latest` t
 | Forgejo chart | `17.3.5` | Current chart; image pinned to the current LTS `15.0.15-rootless`. |
 | CloudNativePG chart | `0.30.0` | Current chart; operator `1.31.0` officially supports Kubernetes 1.35–1.37. |
 | CloudNativePG PostgreSQL | `18.7-standard-trixie` | Used by both the Infisical and the application clusters. |
-| Convex | release of 21 December 2026 | Convex has no version numbers; backend and dashboard are pinned by digest and must match. |
 | RustFS CLI | `0.1.40` | Current release; creates buckets and keys. |
 | Caddy | `2.11.9-alpine` | Current release; HTTPS gateway. |
 | VictoriaMetrics, vmalert | `1.159.0` | Current release. |

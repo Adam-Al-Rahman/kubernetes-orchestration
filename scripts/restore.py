@@ -155,7 +155,8 @@ def find_volumes(staging):
         if not unpacked.is_dir():
             continue  # databases are in the dumps; measurements are not in the backup
         if claim not in here:
-            raise RuntimeError(f"the backup has files of {claim}, but this platform has no such volume")
+            print(f"  skipped: files of {claim}, an application that this platform no longer has")
+            continue
         found.append((claim, unpacked, here[claim]))
     if not {"forgejo/gitea-shared-storage", "rustfs/rustfs-data"} <= {claim for claim, _, _ in found}:
         raise RuntimeError("the backup has no Git repositories or no files; choose another one with SNAPSHOT=")
@@ -292,6 +293,16 @@ def connect(staging):
         return ["This older backup does not know which projects on Forgejo were deployed. In the project's folder run: task connect"]
     saved = json.loads(file.read_text())
     other = saved["machine"] != os.uname().machine
+    known = {n["metadata"]["name"] for n in b.objects("namespaces")}
+    for namespace in saved.get("namespaces", []):
+        if namespace["metadata"]["name"] not in known:
+            kubectl("create", "-f", "-", stdin=json.dumps(namespace))
+            known.add(namespace["metadata"]["name"])
+    # Older backups do not contain the namespaces, so projects that were removed since stay away.
+    gone = {i["metadata"]["namespace"] for i in saved["objects"]} - known
+    for name in sorted(gone):
+        print(f"  skipped: the project in {name}, which this platform no longer has")
+    saved["objects"] = [i for i in saved["objects"] if i["metadata"]["namespace"] not in gone]
     # Their images do not run on another kind of processor.
     items = [i for i in saved["objects"] if not (other and i["kind"] == "Kustomization")]
     if items:
@@ -360,7 +371,7 @@ def restore(options):
 
 def replace(snapshot, staging, old_secrets, volumes, databases):
     step("Stop the applications")
-    namespaces = sorted({"convex", "infisical", OPERATOR} | {claim.split("/")[0] for claim, _, _ in volumes})
+    namespaces = sorted({"infisical", OPERATOR} | {claim.split("/")[0] for claim, _, _ in volumes})
     pause_flux()
     stop(namespaces)
     step("Replace the data")
@@ -372,8 +383,6 @@ def replace(snapshot, staging, old_secrets, volumes, databases):
     start(["infisical"])
     replace_passwords()
     step("Start the applications")
-    # Flux makes it again, so that storage added since the backup exists too.
-    kubectl("-n", "rustfs", "delete", "job", "storage-setup", "--ignore-not-found")
     start(["rustfs", "forgejo"])
     start([n for n in namespaces if n != OPERATOR], ("StatefulSet",))
     start([n for n in namespaces if n != OPERATOR])

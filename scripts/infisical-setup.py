@@ -120,13 +120,6 @@ def main():
             "rustfs": {"RUSTFS_ACCESS_KEY": secrets.token_hex(10), "RUSTFS_SECRET_KEY": secrets.token_urlsafe(32)},
             "forgejo": {"username": "platform-admin", "password": secrets.token_urlsafe(32),
                         "email": "admin@platform-lab.local"},
-            "medusa": {"JWT_SECRET": secrets.token_hex(32), "COOKIE_SECRET": secrets.token_hex(32),
-                       "VALKEY_PASSWORD": secrets.token_hex(32)},
-            "medusa-database": {"username": "medusa", "password": secrets.token_hex(32)},
-            "medusa-storage": {"accessKey": "medusa", "secretKey": secrets.token_hex(20)},
-            "convex": {"INSTANCE_SECRET": secrets.token_hex(32)},
-            "convex-database": {"username": "convex", "password": secrets.token_hex(32)},
-            "convex-storage": {"accessKey": "convex", "secretKey": secrets.token_hex(20)},
             "grafana": {"username": "platform-admin", "password": secrets.token_urlsafe(32)},
         }
         where = {"projectId": project["id"], "environment": ENVIRONMENT}

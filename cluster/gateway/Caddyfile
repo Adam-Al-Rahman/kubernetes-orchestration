@@ -73,44 +73,6 @@ grafana.platform.localhost {
 	}
 }
 
-# The Medusa API, and its admin website at /app.
-shop.platform.localhost {
-	import site
-	redir / /app
-	reverse_proxy medusa.commerce.svc.cluster.local:9000 {
-		health_uri /health
-		health_interval 30s
-	}
-}
-
-# The website for brands.
-brands.platform.localhost {
-	import site
-	reverse_proxy brand-site.commerce.svc.cluster.local:8080 {
-		health_uri /healthz
-		health_interval 30s
-	}
-}
-
-convex.platform.localhost {
-	import site
-	reverse_proxy convex.convex.svc.cluster.local:3210 {
-		health_uri /version
-		health_interval 30s
-	}
-}
-
-# The HTTP actions of Convex, for webhooks and other programs.
-convex-http.platform.localhost {
-	import site
-	reverse_proxy convex.convex.svc.cluster.local:3211
-}
-
-convex-dashboard.platform.localhost {
-	import site
-	reverse_proxy convex-dashboard.convex.svc.cluster.local:6791
-}
-
 # Only the monitoring namespace can reach this port.
 http://:9180 {
 	metrics /metrics

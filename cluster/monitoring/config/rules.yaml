@@ -102,11 +102,7 @@ groups:
   - name: access
     rules:
       - alert: SiteDown
-        # The shop comes from its own repository, so a new platform does not have it yet.
-        expr: |
-          caddy_reverse_proxy_upstreams_healthy{upstream!~"(medusa|brand-site)[.].*"} == 0
-          or caddy_reverse_proxy_upstreams_healthy{upstream=~"medusa[.].*"} == 0 and on () kube_deployment_spec_replicas{namespace="commerce", deployment="medusa"} > 0
-          or caddy_reverse_proxy_upstreams_healthy{upstream=~"brand-site[.].*"} == 0 and on () kube_deployment_spec_replicas{namespace="commerce", deployment="brand-site"} > 0
+        expr: caddy_reverse_proxy_upstreams_healthy == 0
         for: 5m
         labels: {severity: critical}
         annotations:
