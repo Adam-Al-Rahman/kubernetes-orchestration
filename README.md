@@ -54,6 +54,8 @@ task stop          # turn everything off; task start turns it on
 ./up               # after a `git pull`: apply the changes that Flux does not
 ```
 
+To do each step yourself and learn what it does, follow [setting the platform up by hand](docs/manual-setup.md).
+
 `task` lists all commands. Three things exist only on the machine and are not in Git: `.secrets/` (keep a copy in a safe place), `k0sctl.yaml` (made from the template) and `.klab/`.
 
 A new machine starts empty. To bring your data to it, take a backup and its password from the old one:
