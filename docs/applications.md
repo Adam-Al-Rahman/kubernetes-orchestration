@@ -16,6 +16,7 @@ The platform runs without any application. Each one is an extra part that can be
 | Files | The label `platform-lab/s3-client: "true"`, and a RustFS key that opens only its own buckets |
 | Public HTTPS addresses | The label `platform-lab/internet: "true"` |
 | Passwords | Values in `scripts/infisical-setup.py`, and an `InfisicalStaticSecret` in `cluster/platform-secrets`. Run `task infisical-setup` before you push |
+| Tests and images after every push | [Automatic builds](builds.md) |
 | A website | A block in `cluster/gateway/Caddyfile`, and network rules from and to Caddy in `cluster/platform-system/network-policies.yaml` |
 | A test | A check in `scripts/verify.py` |
 

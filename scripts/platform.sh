@@ -69,7 +69,7 @@ start() {
         ($running | split("\n")) as $up
         | if (.items | length) == 0 then "pods" else .items[] end
         | if type == "string" then . else
-            select(.status.phase != "Succeeded" and .status.phase != "Failed")
+            select(.status.phase != "Succeeded" and .status.phase != "Failed" and .metadata.namespace != "forgejo-runner")
             | select(([.status.containerStatuses[]? | .ready and ((.containerID // "" | sub("^cri-o://"; "")) as $id | $up | index($id) != null)]
                       | length > 0 and all) | not)
             | "\(.metadata.namespace)/\(.metadata.name)" end' <<<"$pods")"
@@ -86,6 +86,8 @@ start() {
   for unit in "${TIMERS[@]}"; do
     if installed "$unit"; then sudo systemctl start "$unit"; fi
   done
+  # After a restore, Forgejo may not know the tokens of the build jobs.
+  KUBECTL="$KUBECTL" python3 -I "$ROOT/scripts/runner-setup.py"
   echo "Applications are ready. Waiting for Flux, the websites and monitoring (up to 5 minutes)..."
   KUBECTL="$KUBECTL" python3 -I "$ROOT/scripts/verify.py" --wait
   echo "The platform is running. Test everything with: task verify"

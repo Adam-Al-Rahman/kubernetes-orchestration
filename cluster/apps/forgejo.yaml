@@ -98,6 +98,9 @@ spec:
           ENABLED: "true"
           ARTIFACT_RETENTION_DAYS: "14"
           LOG_RETENTION_DAYS: "90"
+        # A runner that never got a job, because the job was cancelled just before.
+        cron.cleanup_offline_runners:
+          ENABLED: "true"
         packages:
           ENABLED: "true"
         lfs:

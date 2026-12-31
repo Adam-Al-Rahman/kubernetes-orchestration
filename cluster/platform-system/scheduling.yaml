@@ -23,6 +23,15 @@ metadata:
 value: 1000000
 description: Databases, secrets, Git and object storage.
 ---
+# The first to go when memory runs short; a build can be started again.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: builds
+value: -10
+preemptionPolicy: Never
+description: Build jobs of Forgejo.
+---
 # Defaults for containers that declare no resources.
 apiVersion: v1
 kind: LimitRange

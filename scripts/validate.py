@@ -66,6 +66,8 @@ def check_layers():
     expected, waiting = not_there_yet(), []
     for folder in sorted((layers & folders) | {CLUSTER}):
         built = run(KUBECTL, "kustomize", folder)
+        # Flux fills in ${NAME:=default}.
+        built.stdout = re.sub(r"\$\{[A-Z_]+:=([^}]*)\}", r"\1", built.stdout)
         if built.returncode:
             yield f"{folder.relative_to(ROOT)}: {error(built)}"
         elif online:

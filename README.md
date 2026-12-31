@@ -14,6 +14,7 @@ One command builds it on any suitable Linux machine; nothing in this repository 
 | Secrets | Infisical |
 | Databases | PostgreSQL 18.7 managed by CloudNativePG, Valkey 9.2 |
 | Git, packages, container images | Forgejo 15 LTS |
+| Automatic builds | Forgejo Actions, started by KEDA; images by rootless BuildKit |
 | Files (S3) | RustFS 1.1 |
 | HTTPS | Caddy, with its own certificate authority limited to `platform.localhost` |
 | Monitoring | VictoriaMetrics, Alertmanager, Grafana; alerts as Windows notifications |
@@ -61,6 +62,8 @@ A new machine starts empty. To bring your data to it, take a backup and its pass
 task restore FROM=/path/to/platform-lab-backups PASSWORD_FILE=/path/to/backup-password.txt
 ```
 
+To build code on Forgejo automatically, see [automatic builds](docs/builds.md).
+
 More in [backups and recovery](docs/backups-and-recovery.md).
 
 To change the platform itself, fork this repository, put its address in `k0sctl.template.yaml` (`sync.url`), and let Flux read your fork.
@@ -83,7 +86,7 @@ A GPU worker accepts only GPU containers unless you add `--shared`. GPU containe
 
 - No password is in Git, not even an encrypted one. Each machine makes its own in `.secrets/`, and `task validate` refuses files that contain a value from `.secrets/`.
 - Kubernetes Secrets are encrypted in etcd. The audit log records who did what, without secret contents.
-- Every namespace, including new ones, refuses all traffic that no policy allows. Platform namespaces also enforce the `restricted` pod security level.
+- Every namespace, including new ones, refuses all traffic that no policy allows. Platform namespaces also enforce the `restricted` pod security level; build jobs, which make images without root, and the hardware monitor are the exceptions.
 - Nothing is published to the network. The websites listen on `127.0.0.1` only.
 - Images in the manifests are pinned by digest, charts by version.
 - PostgreSQL accepts encrypted connections only, and lets each application into its own databases only.

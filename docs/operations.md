@@ -9,7 +9,7 @@
 3. `klab cluster init` makes `k0sctl.yaml` from `k0sctl.template.yaml`. Later changes of the template are carried over to it, and what belongs to the machine stays.
 4. `klab cluster bootstrap` prepares the machine and creates the cluster. This is skipped when nothing changed.
 5. `scripts/secrets.py` puts the first secrets into the cluster. It refuses when the cluster was made with other ones.
-6. Flux deploys the layers. In between, `task infisical-setup` creates the Infisical admin, the project, a read-only identity for the Secrets Operator, and random passwords for all applications. Its admin token is saved in `.secrets/infisical-admin-token`.
+6. Flux deploys the layers. It also allows image builds without root on this machine, and `task runner-setup` lets build jobs log in to Forgejo. In between, `task infisical-setup` creates the Infisical admin, the project, a read-only identity for the Secrets Operator, and random passwords for all applications. Its admin token is saved in `.secrets/infisical-admin-token`.
 7. It opens the websites on this machine, installs the backups, on WSL also the Windows notifications, makes and restores a first backup, and runs `task verify`.
 
 `task dry-run` shows what klab would do to the machine, without changing it.
@@ -35,7 +35,7 @@ Change `url` and `path` under `sync` in `k0sctl.template.yaml` in two separate s
 
 ## Check that everything works
 
-Run `task verify` after every change and every restart. It takes about a minute. `PASS` was tested just now, `FAIL` is broken, and `GAP` is something still missing for production.
+Run `task verify` after every change and every restart. It takes one to two minutes, and longer while another build runs. `PASS` was tested just now, `FAIL` is broken, and `GAP` is something still missing for production.
 
 ## The rebuild test
 
@@ -84,7 +84,7 @@ To add a website, add a block to `cluster/gateway/Caddyfile` and allow the conne
 
 Open `https://grafana.platform.localhost`: the Platform dashboard is the start page. Measurements are kept for 30 days and are not backed up.
 
-Alerts appear as Windows notifications on WSL; `task alerts` lists the active ones. A small timer outside Kubernetes shows them, so it also reports when the whole platform stops answering. The rules are in `cluster/monitoring/config/rules.yaml`: memory, disk, apps that are not running, restarts, failed deployments from Git, databases, old backups, websites and certificates. Unsolved alerts are repeated every 12 hours.
+Alerts appear as Windows notifications on WSL; `task alerts` lists the active ones. A small timer outside Kubernetes shows them, so it also reports when the whole platform stops answering. The rules are in `cluster/monitoring/config/rules.yaml`: memory, disk, apps that are not running, restarts, failed deployments from Git, builds that do not start, databases, old backups, websites and certificates. Unsolved alerts are repeated every 12 hours.
 
 To also get e-mail or chat messages, add a receiver to `cluster/monitoring/config/alertmanager.yaml`, keep its password in Infisical, and allow Alertmanager to reach that service in the network policies.
 

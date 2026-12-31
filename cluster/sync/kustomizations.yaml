@@ -41,6 +41,10 @@ spec:
       kind: HelmRelease
       name: cloudnative-pg
       namespace: cnpg-system
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: keda
+      namespace: keda
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -153,6 +157,31 @@ spec:
     kind: GitRepository
     name: flux-system
   # ./up starts the backups after this layer, and those need all of it.
+  wait: true
+---
+# Build jobs. Ready only after `task runner-setup`, which ./up runs when Forgejo works.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-ci
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+  interval: 5m
+  retryInterval: 1m
+  timeout: 5m
+  path: ./cluster/ci
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: build-jobs
+        optional: true
+  prune: true
+  deletionPolicy: Orphan
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
   wait: true
 ---
 # HTTPS keeps working while the applications behind it are repaired.

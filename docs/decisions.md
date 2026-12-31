@@ -18,9 +18,15 @@ Infisical's hand-written StatefulSet had no backup path and duplicated the opera
 
 Fewer services to run. Revisit if retention or replication needs outgrow it.
 
-## ADR-5: One Kubernetes Job per CI job — Proposed
+## ADR-5: One Kubernetes Job per CI job — Accepted
 
-KEDA starts a Job for each queued Forgejo job. Its init container registers a runner with `--ephemeral`; the main container runs `forgejo-runner one-job` and never sees the registration token. Forgejo removes the runner after one job. Images are built rootless in a user namespace. KEDA's documented example uses one pre-registered runner instead, so this combination must be tested.
+KEDA starts a Job for each queued Forgejo job. Its init container registers a runner with `--ephemeral`; the main container runs `forgejo-runner one-job` and never sees the registration token. Forgejo removes the runner after one job. KEDA's documented example shares one runner between all jobs instead, which would give every job a lasting login.
+
+Forgejo's HTTP API can also make such runners, but needs a token that may change everything (`write:admin`). The registration token can only add runners. `forgejo-runner register` is marked as deprecated; when it disappears, this has to change.
+
+Images are built by rootless BuildKit in the pod's own user namespace, with BuildKit's process sandbox on. The namespace enforces the `baseline` level, because `newuidmap` needs privilege escalation inside that user namespace. The container runtime's default system call filter blocks rootless builders. `security/image-builds.json` is the filter of containers/common (Podman, Apache-2.0) plus `sethostname`; without it the namespace would have to allow privileged pods.
+
+Only KEDA's operator is installed. Its metrics server and webhooks serve the scaling of Deployments, which nothing uses yet.
 
 ## ADR-6: Vespa waits for another node — Proposed
 

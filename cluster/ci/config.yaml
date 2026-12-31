@@ -1,0 +1,10 @@
+# Settings of forgejo-runner. Each runner lives for one job, so it keeps no cache.
+log:
+  level: info
+runner:
+  file: /work/.runner
+  timeout: 1h
+cache:
+  enabled: false
+host:
+  workdir_parent: /work/jobs

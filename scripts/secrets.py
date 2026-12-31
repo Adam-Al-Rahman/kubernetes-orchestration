@@ -107,6 +107,7 @@ def objects():
         secret("gateway", "platform-ca", {"tls.crt": text["platform-ca.crt"], "tls.key": text["platform-ca.key"]}, "kubernetes.io/tls"),
         secret("postgres", "postgres-server-ca", {"ca.crt": text["postgres-ca.crt"], "ca.key": text["postgres-ca.key"]}),
         item("ConfigMap", "monitoring", "platform-ca", {"ca.crt": text["platform-ca.crt"]}),
+        item("ConfigMap", "forgejo-runner", "platform-ca", {"ca.crt": text["platform-ca.crt"]}),
     ]
 
 

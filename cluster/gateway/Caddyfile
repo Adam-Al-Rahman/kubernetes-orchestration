@@ -33,12 +33,21 @@
 	}
 }
 
-git.platform.localhost {
+(forgejo) {
 	import site
 	reverse_proxy forgejo-http.forgejo.svc.cluster.local:3000 {
 		health_uri /api/healthz
 		health_interval 30s
 	}
+}
+
+git.platform.localhost {
+	import forgejo
+}
+
+# For build jobs. They cannot reach the other port, and so none of the other websites.
+git.platform.localhost:8444 {
+	import forgejo
 }
 
 secrets.platform.localhost {

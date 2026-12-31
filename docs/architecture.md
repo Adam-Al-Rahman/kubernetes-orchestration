@@ -12,11 +12,12 @@
 ## Ordered Flux layers
 
 1. `platform-system`: namespaces, Helm repositories and network policies.
-2. `platform-operators`: the CloudNativePG operator and its CRDs.
+2. `platform-operators`: the CloudNativePG operator, KEDA, and their CRDs.
 3. `platform-data`: the CloudNativePG PostgreSQL cluster and Valkey used by Infisical.
 4. `platform-core`: Infisical and its Kubernetes Secrets Operator.
 5. `platform-secrets`: Kubernetes Auth and application Secret synchronisation.
 6. `platform-apps`: RustFS, Forgejo and a CloudNativePG PostgreSQL cluster.
+7. `platform-ci`: build jobs for Forgejo, started by KEDA. See [builds.md](builds.md).
 
 `platform-gateway` (HTTPS) and `platform-monitoring` need only the first layer, so they keep working while an application is broken. Grafana starts once Infisical has supplied its password.
 

@@ -92,7 +92,8 @@ def stopped_by_shutdown(pod):
 
 
 def unhealthy_pods():
-    return [p["metadata"]["name"] for p in items("pods", "-A") if p["status"]["phase"] != "Succeeded" and not stopped_by_shutdown(p)
+    return [p["metadata"]["name"] for p in items("pods", "-A") if p["status"]["phase"] != "Succeeded"
+            and p["metadata"]["namespace"] != "forgejo-runner" and not stopped_by_shutdown(p)
             and not all(c["ready"] for c in p["status"].get("containerStatuses") or [{"ready": False}])]
 
 
@@ -286,6 +287,46 @@ def check_forgejo():
             http("DELETE", f"{base}/api/v1/repos/{user}/{RUN}", headers=basic)
 
 
+def check_builds():
+    login = secret("forgejo", "forgejo-admin")
+    user, limit = login["username"], 300
+    basic = {"Authorization": "Basic " + base64.b64encode(f"{user}:{login['password']}".encode()).decode(),
+             "Content-Type": "application/json"}
+    private = [("postgres-rw.postgres.svc.cluster.local", 5432), ("rustfs-svc.rustfs.svc.cluster.local", 9000),
+               ("infisical-infisical-standalone-infisical.infisical.svc.cluster.local", 8080), ("caddy.gateway.svc.cluster.local", 443),
+               ("kubernetes.default.svc.cluster.local", 443), (items("nodes")[0]["status"]["addresses"][0]["address"], 22)]
+    # The image comes first: when only the second step fails, the build works but is not closed off.
+    workflow = {"on": ["push"], "jobs": {"build": {"runs-on": "linux", "steps": [
+        {"run": f"printf 'FROM scratch\\nCOPY Dockerfile /\\n' > Dockerfile\nbuild-image {user}/{RUN}-build:1",
+         "env": {"REGISTRY_USER": user, "REGISTRY_TOKEN": "${{ secrets.REGISTRY_TOKEN }}"}},
+        {"shell": "python3 {0}", "run": f"import socket, sys\nfor place in {private}:\n  try: socket.create_connection(place, 3)\n"
+                                        "  except OSError: continue\n  sys.exit(f'reached {place}')\n"}]}}}
+    with forward("forgejo", "svc/forgejo-http", 3000) as host:
+        def api(method, path, body=None):
+            code, answer = http(method, f"http://{host}/api/v1{path}", json.dumps(body).encode() if body else None, basic)
+            return code, json.loads(answer) if answer and code < 300 else None
+        repo, tokens = f"/repos/{user}/{RUN}-build", f"/users/{user}/tokens"
+        try:
+            api("POST", "/user/repos", {"name": f"{RUN}-build", "private": True})
+            token = api("POST", tokens, {"name": RUN, "scopes": ["write:package"]})[1]["sha1"]
+            api("PUT", f"{repo}/actions/secrets/REGISTRY_TOKEN", {"data": token})
+            api("POST", f"{repo}/contents/.forgejo/workflows/build.yaml", {
+                "message": "verify", "content": base64.b64encode(json.dumps(workflow).encode()).decode()})
+            end, state = time.monotonic() + limit, "waiting"
+            while state in ("waiting", "running") and time.monotonic() < end:
+                time.sleep(3)
+                found = (api("GET", f"{repo}/actions/tasks")[1] or {}).get("workflow_runs")
+                state = found[0]["status"] if found else "waiting"
+            stored = api("GET", f"/packages/{user}/container/{RUN}-build/1")[0] == 200
+            yield "a push to Forgejo starts a build that stores an image", stored, \
+                f"{state} after {limit} seconds; is another build running?" if state in ("waiting", "running") else state
+            yield "a build cannot reach databases, secrets, Kubernetes or this computer", state == "success", state
+        finally:
+            api("DELETE", f"{tokens}/{RUN}")
+            api("DELETE", f"/packages/{user}/container/{RUN}-build/1")
+            api("DELETE", repo)
+
+
 def storage(host, keys, method, path, body=b""):
     """One signed request to RustFS."""
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -421,9 +462,9 @@ def wait(seconds=300):
 
 def main():
     checks = (check_klab, check_cluster, check_flux, check_exposure, check_https, check_monitoring, check_windows, check_secrets, check_databases,
-              check_forgejo, check_rustfs, check_isolation, check_backups)
+              check_forgejo, check_builds, check_rustfs, check_isolation, check_backups)
     failed = total = 0
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(6) as pool:
         for check, results in zip(checks, pool.map(collect, checks), strict=True):
             if not results:
                 continue

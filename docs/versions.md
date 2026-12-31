@@ -18,6 +18,10 @@ Checked on **29 December 2026**. Pins are deliberate, not unqualified `latest` t
 | CloudNativePG chart | `0.30.0` | Current chart; operator `1.31.0` officially supports Kubernetes 1.35–1.37. |
 | CloudNativePG PostgreSQL | `18.7-standard-trixie` | Used by both the Infisical and the application clusters. |
 | RustFS CLI | `0.1.40` | Current release; creates buckets and keys. |
+| KEDA chart/app | `2.21.2` | Current release; operator only. Checked 31 December 2026. |
+| Forgejo runner | `13.3.0` | Current release; works with Forgejo 15. |
+| BuildKit | `0.35.2-rootless` | Current release; builds images in build jobs. |
+| Node.js image of build jobs | `24-trixie` | Current LTS on Debian, with Git and compilers. |
 | Caddy | `2.11.9-alpine` | Current release; HTTPS gateway. |
 | VictoriaMetrics, vmalert | `1.159.0` | Current release. |
 | Alertmanager | `0.35.1` | Current release. |

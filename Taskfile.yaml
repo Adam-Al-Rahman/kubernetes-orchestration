@@ -101,6 +101,11 @@ tasks:
       - KUBECTL="{{.KUBECTL}}" python3 -I ./scripts/infisical-setup.py
       - task: reconcile
 
+  runner-setup:
+    desc: Let build jobs log in to Forgejo (safe to repeat)
+    cmds:
+      - KUBECTL="{{.KUBECTL}}" python3 -I ./scripts/runner-setup.py
+
   reconcile:
     desc: Ask Flux to reconcile the Git repository now
     cmds:

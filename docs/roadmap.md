@@ -1,10 +1,10 @@
 # Status and roadmap
 
-Updated on 30 December 2026.
+Updated on 31 December 2026.
 
 ## Running and tested
 
-`task verify` tests all of this: k0s, CRI-O, Cilium and the GPU; Flux; Infisical and its secret delivery; PostgreSQL and Valkey; Forgejo with Git and container images; RustFS; HTTPS; monitoring and alerts; network isolation; backups and restore tests.
+`task verify` tests all of this: k0s, CRI-O, Cilium and the GPU; Flux; Infisical and its secret delivery; PostgreSQL and Valkey; Forgejo with Git and container images; build jobs on Forgejo with KEDA; RustFS; HTTPS; monitoring and alerts; network isolation; backups and restore tests.
 
 WSL was also restarted once, and all services came back. HTTPS and monitoring were added after that.
 
@@ -27,7 +27,7 @@ GitHub builds the whole platform from nothing with `./up`, on Intel/AMD and ARM 
 | Restoring a database to any moment | Object storage on another machine, see ADR-11 |
 | Alerts when the computer is off or you are away | A receiver outside this computer |
 | Central logs and traces | More memory |
-| Isolated CI jobs, image builds, scanning and signing | ADR-5 |
+| Scanning and signing the images that build jobs make | A step in the workflow |
 | Staging, production and promotion between them | A second environment |
 | Access for other people | A real domain name |
 

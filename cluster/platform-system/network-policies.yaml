@@ -356,6 +356,17 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
+    # Build jobs, and KEDA, which counts them.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: forgejo-runner
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: keda
+            app: keda-operator
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
   egress:
     - toEntities: [world]
       toPorts:
@@ -383,6 +394,14 @@ spec:
             - port: "8443"
               protocol: TCP
             - port: "9180"
+              protocol: TCP
+    # Offers Forgejo only, not the other websites.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: forgejo-runner
+      toPorts:
+        - ports:
+            - port: "8444"
               protocol: TCP
   egress:
     - toEndpoints:
@@ -491,6 +510,8 @@ spec:
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: flux-system
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: keda
       toPorts:
         - ports:
             - port: "8080"
@@ -656,4 +677,69 @@ spec:
       toPorts:
         - ports:
             - port: "9100"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: keda-operator
+  namespace: keda
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: victoria-metrics
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: forgejo
+            app.kubernetes.io/name: forgejo
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: builds
+  namespace: forgejo-runner
+spec:
+  description: Forgejo and the internet, never the databases, the secrets or this computer.
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: forgejo
+            app.kubernetes.io/name: forgejo
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: gateway
+            app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "8444"
+              protocol: TCP
+    # Debian and Ubuntu packages come over plain HTTP and are signed. HTTPS is allowed by the namespace's label.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+      toPorts:
+        - ports:
+            - port: "80"
               protocol: TCP

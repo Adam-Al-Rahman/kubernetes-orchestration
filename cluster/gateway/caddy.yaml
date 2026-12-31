@@ -31,6 +31,8 @@ spec:
           ports:
             - name: https
               containerPort: 8443
+            - name: git
+              containerPort: 8444
             - name: metrics
               containerPort: 9180
           readinessProbe:
@@ -91,3 +93,17 @@ spec:
     - name: https
       port: 443
       targetPort: https
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: git
+spec:
+  # Fixed: build jobs know git.platform.localhost by this address.
+  clusterIP: 10.96.0.44
+  selector:
+    app.kubernetes.io/name: caddy
+  ports:
+    - name: https
+      port: 443
+      targetPort: git

@@ -209,6 +209,8 @@ layer() { # NAME; waits until Flux applied the newest commit of the repository
   done
   echo "$1: ready"
 }
+# Before the layer platform-ci, which uses it.
+bash scripts/install-build-profiles.sh
 layer platform-core
 for _ in $(seq 120); do
   [[ -n "$("$KUBECTL" -n infisical-operator get secret infisical-token-reviewer-token -o jsonpath='{.data.token}' 2>/dev/null)" ]] && break
@@ -219,6 +221,9 @@ task infisical-setup
 for name in platform-system platform-operators platform-data platform-core platform-secrets platform-apps platform-gateway platform-monitoring; do
   layer "$name"
 done
+task runner-setup
+task reconcile
+layer platform-ci
 
 step "Websites, backups and alerts"
 task https-install

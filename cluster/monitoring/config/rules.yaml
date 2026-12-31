@@ -68,6 +68,13 @@ groups:
         annotations:
           summary: "Flux cannot apply {{ $labels.kind }} {{ $labels.name }}"
           action: "Run: task flux-status"
+      - alert: BuildsDoNotStart
+        expr: increase_prometheus(keda_scaler_detail_errors_total[15m]) > 20 or increase_prometheus(keda_scaled_job_errors_total[15m]) > 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: KEDA cannot start build jobs for Forgejo
+          action: "Run: task runner-setup"
   - name: data
     rules:
       - alert: DatabaseDown

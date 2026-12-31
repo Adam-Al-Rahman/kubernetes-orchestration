@@ -9,6 +9,7 @@ This project follows [semantic versioning](https://semver.org).
 - ARM machines are supported and tested. A GPU, Windows and a second backup drive are optional.
 - `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
 - New namespaces are closed by default too. Label a namespace `platform-lab/internet: "true"` to let it reach public HTTPS addresses.
+- Pushes to Forgejo can build and test code and make container images. KEDA starts a throwaway pod for each job, see `docs/builds.md`.
 - `docs/applications.md` describes how to add an application. Medusa and Convex were tried and removed again.
 - An application's database role opens only its own database. PostgreSQL has a long-lived certificate authority that applications can check.
 - The application database may use 2 processors instead of half of one, and reserves only half.
