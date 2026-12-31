@@ -436,6 +436,14 @@ spec:
               protocol: TCP
     - toEndpoints:
         - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: brand-site
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
             k8s:io.kubernetes.pod.namespace: convex
             app.kubernetes.io/name: convex
       toPorts:
@@ -713,6 +721,14 @@ spec:
               protocol: TCP
     - fromEndpoints:
         - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: brand-site
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
             k8s:io.kubernetes.pod.namespace: convex
             app.kubernetes.io/name: convex
       toPorts:
@@ -737,6 +753,35 @@ spec:
             - port: "3210"
               protocol: TCP
             - port: "3211"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: brand-site
+  namespace: commerce
+spec:
+  description: The website for brands. It passes some requests on to Medusa.
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: brand-site
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: gateway
+            app.kubernetes.io/name: caddy
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: commerce
+            app.kubernetes.io/name: medusa
+      toPorts:
+        - ports:
+            - port: "9000"
               protocol: TCP
 ---
 apiVersion: cilium.io/v2

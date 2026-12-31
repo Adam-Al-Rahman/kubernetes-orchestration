@@ -83,6 +83,15 @@ shop.platform.localhost {
 	}
 }
 
+# The website for brands.
+brands.platform.localhost {
+	import site
+	reverse_proxy brand-site.commerce.svc.cluster.local:8080 {
+		health_uri /healthz
+		health_interval 30s
+	}
+}
+
 convex.platform.localhost {
 	import site
 	reverse_proxy convex.convex.svc.cluster.local:3210 {

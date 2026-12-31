@@ -313,9 +313,13 @@ def check_backends():
     yield "Medusa's Valkey refuses clients without the password", "NOAUTH" in ping.stdout + ping.stderr, ""
     yield "Convex refuses changes without the admin key", \
         http("GET", "https://convex.platform.localhost/api/v1/list_environment_variables", ca=CA)[0] in (400, 401, 403), ""
-    if any(d["metadata"]["name"] == "medusa" for d in items("deployments", "-n", "commerce")):
+    shop = {d["metadata"]["name"] for d in items("deployments", "-n", "commerce")}
+    if "medusa" in shop:
         yield "Medusa works, and its admin API needs a login", \
             (site("shop", "/health")[0], site("shop", "/admin/products")[0]) == (200, 401), ""
+    if "brand-site" in shop:
+        codes = [site("brands", path)[0] for path in ("/", "/api/brand", "/api/admin/products", "/api/store/products")]
+        yield "the website for brands works, and reaches only the brand API", codes == [200, 401, 404, 404], str(codes)
 
 
 def storage(host, keys, method, path, body=b""):
@@ -408,7 +412,7 @@ def check_isolation():
         private = {"postgres-rw.infisical.svc:5432", "valkey.infisical.svc:6379", "forgejo-http.forgejo.svc:3000",
                    "infisical-infisical-standalone-infisical.infisical.svc:8080", "caddy.gateway.svc:443",
                    "grafana.monitoring.svc:3000", "victoria-metrics.monitoring.svc:8428", "alertmanager.monitoring.svc:9093",
-                   "valkey.commerce.svc:6379", "medusa.commerce.svc:9000", "convex.convex.svc:3210", "convex-dashboard.convex.svc:6791"}
+                   "valkey.commerce.svc:6379", "medusa.commerce.svc:9000", "brand-site.commerce.svc:8080", "convex.convex.svc:3210", "convex-dashboard.convex.svc:6791"}
         dns = "kube-dns.kube-system.svc:53"  # proves the probe itself works
         internet, node = "github.com:443", items("nodes")[0]["status"]["addresses"][0]["address"] + ":22"
         outside = reachable({internet, node})

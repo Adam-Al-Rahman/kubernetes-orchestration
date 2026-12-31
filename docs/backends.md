@@ -4,7 +4,7 @@ The platform prepares what both need. Medusa's own code and deployment are in a 
 
 | | Medusa (the shop) | Convex (live data) |
 |---|---|---|
-| Address | `https://shop.platform.localhost`, admin at `/app` | `https://convex.platform.localhost`, HTTP actions at `https://convex-http.platform.localhost`, dashboard at `https://convex-dashboard.platform.localhost` |
+| Address | `https://shop.platform.localhost`, admin at `/app`; `https://brands.platform.localhost` for brands | `https://convex.platform.localhost`, HTTP actions at `https://convex-http.platform.localhost`, dashboard at `https://convex-dashboard.platform.localhost` |
 | Runs in | namespace `commerce`, deployed from its own repository | namespace `convex`, `cluster/backends/convex.yaml` |
 | PostgreSQL | databases `shop` and `shop_dev`, role `medusa` | database `convex`, role `convex` |
 | Valkey | `valkey.commerce`, for queues, cache, sessions and locks | Not used; Convex has no support for it |
