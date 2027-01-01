@@ -6,6 +6,15 @@ metadata:
 spec:
   description: HTTPS to the internet for mirrors, migrations and webhooks. People use `klab login forgejo`.
   endpointSelector: {}
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: gateway
+        app.kubernetes.io/name: gateway
+    toPorts:
+    - ports:
+      - port: '3000'
+        protocol: TCP
   egress:
   - toCIDRSet:
     - cidr: 0.0.0.0/0

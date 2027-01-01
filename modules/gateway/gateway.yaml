@@ -1,0 +1,226 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: gateway
+  namespace: flux-system
+  annotations:
+    fluxcd.controlplane.io/reconcileEvery: 1h
+spec:
+  wait: true
+  # A list with one item.
+  inputs: ${SETTINGS}
+  resourcesTemplate: |
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: gateway
+      labels:
+        klab.io/internet: "true" # to reach the certificate authority
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
+    ---
+    apiVersion: cilium.io/v2
+    kind: CiliumNetworkPolicy
+    metadata:
+      name: gateway
+      namespace: gateway
+    spec:
+      endpointSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+      ingress:
+        - fromEntities: [world, host, remote-node]
+          toPorts:
+            - ports:
+                - {port: "8080", protocol: TCP}
+                - {port: "8443", protocol: TCP}
+        - fromEndpoints:
+            - matchLabels:
+                k8s:io.kubernetes.pod.namespace: monitoring
+                app.kubernetes.io/name: victoria-metrics
+          toPorts:
+            - ports:
+                - {port: "9100", protocol: TCP}
+      egress:
+        # Only what has a domain. Their own rules decide about the port.
+        <<- range $site := inputs.sites >>
+        - toEndpoints:
+            - matchLabels:
+                k8s:io.kubernetes.pod.namespace: << $site.namespace | quote >>
+        <<- end >>
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: gateway
+      namespace: gateway
+    data:
+      traefik.yaml: |
+        global: {checkNewVersion: false, sendAnonymousUsage: false}
+        log: {level: INFO}
+        ping: {entryPoint: metrics}
+        metrics: {prometheus: {entryPoint: metrics}}
+        entryPoints:
+          web:
+            address: ":8080"
+            http: {redirections: {entryPoint: {to: ":443", scheme: https}}}
+          websecure:
+            address: ":8443"
+            # Time for large uploads.
+            transport: {respondingTimeouts: {readTimeout: 10m}}
+          metrics: {address: ":9100"}
+        providers:
+          file: {filename: /etc/gateway/sites.yaml, watch: false}
+        certificatesResolvers:
+          public:
+            acme:
+              email: << inputs.email | quote >>
+              caServer: << inputs.server | quote >>
+              <<- if inputs.ca >>
+              caCertificates: [/etc/gateway/ca.crt]
+              <<- end >>
+              keyType: EC256
+              storage: /data/certificates.json
+              # Needs port 443 only.
+              tlsChallenge: {}
+      <<- if inputs.ca >>
+      ca.crt: << inputs.ca | quote >>
+      <<- end >>
+      sites.yaml: |
+        tls:
+          options:
+            # No answer for names that are not ours.
+            default: {minVersion: VersionTLS12, sniStrict: true}
+        http:
+          middlewares:
+            secure:
+              headers:
+                stsSeconds: 31536000
+                contentTypeNosniff: true
+            # For each visitor, by address.
+            visitor: {rateLimit: {average: 100, burst: 200}}
+            login: {rateLimit: {average: 10, period: 1m, burst: 10}}
+          routers:
+            <<- range $site := inputs.sites >>
+            << $site.name >>:
+              rule: << printf "Host(`%s`)" $site.domain | quote >>
+              entryPoints: [websecure]
+              middlewares: [secure, visitor]
+              service: << $site.name >>
+              tls: {certResolver: public}
+            <<- if $site.login >>
+            << $site.name >>-login:
+              rule: << printf "Host(`%s`) && PathPrefix(`%s`) && !Method(`GET`) && !Method(`HEAD`)" $site.domain $site.login | quote >>
+              entryPoints: [websecure]
+              middlewares: [secure, login]
+              service: << $site.name >>
+              tls: {certResolver: public}
+            <<- end >>
+            <<- end >>
+          services:
+            <<- range $site := inputs.sites >>
+            << $site.name >>: {loadBalancer: {servers: [{url: << $site.url | quote >>}]}}
+            <<- end >>
+    ---
+    # The certificates. An authority gives only a few for the same name each week,
+    # so they must survive a restart.
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: certificates
+      namespace: gateway
+    spec:
+      storageClassName: openebs-hostpath-retain
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 1Gi
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: gateway
+      namespace: gateway
+    spec:
+      replicas: 1
+      revisionHistoryLimit: 3
+      strategy:
+        type: Recreate # two at once would overwrite each other's certificates
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: gateway
+          annotations:
+            klab.io/settings: << inputs | toJson | sha256sum | quote >>
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          priorityClassName: platform-critical
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: gateway
+              image: docker.io/library/traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+              args: [--configFile=/etc/gateway/traefik.yaml]
+              ports:
+                - {name: http, containerPort: 8080}
+                - {name: https, containerPort: 8443}
+                - {name: metrics, containerPort: 9100}
+              readinessProbe:
+                httpGet: {path: /ping, port: metrics}
+                periodSeconds: 2
+              livenessProbe:
+                httpGet: {path: /ping, port: metrics}
+                periodSeconds: 20
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - {name: settings, mountPath: /etc/gateway, readOnly: true}
+                - {name: certificates, mountPath: /data}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: settings
+              configMap:
+                name: gateway
+            - name: certificates
+              persistentVolumeClaim:
+                claimName: certificates
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+    ---
+    # The address of the machine that runs the gateway answers on both ports.
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: gateway
+      namespace: gateway
+    spec:
+      type: LoadBalancer
+      loadBalancerClass: io.cilium/node
+      allocateLoadBalancerNodePorts: false
+      # Keeps the address of the visitor, which the limits need.
+      externalTrafficPolicy: Local
+      selector:
+        app.kubernetes.io/name: gateway
+      ports:
+        - {name: http, port: 80, targetPort: http}
+        - {name: https, port: 443, targetPort: https}

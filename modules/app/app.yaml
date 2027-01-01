@@ -41,7 +41,7 @@ spec:
             - fromEndpoints:
                 - matchLabels:
                     k8s:io.kubernetes.pod.namespace: gateway
-                    app.kubernetes.io/name: caddy
+                    app.kubernetes.io/name: gateway
               toPorts:
                 - ports:
                     - port: << inputs.port | quote >>

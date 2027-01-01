@@ -77,6 +77,15 @@ groups:
         annotations:
           summary: "PostgreSQL is down"
           action: "Run: klab up"
+  - name: access
+    rules:
+      - alert: CertificateNotRenewed
+        expr: traefik_tls_certs_not_after - time() < 14 * 86400
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: "The certificate of {{ $labels.sans }} ends in {{ $value | humanizeDuration }}"
+          action: Check that its domain still points to this platform, and that port 443 is open.
   - name: monitoring
     rules:
       - alert: MonitoringBlind

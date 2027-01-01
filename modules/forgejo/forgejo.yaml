@@ -83,8 +83,8 @@ spec:
         existingSecret: forgejo-admin
       config:
         server:
-          DOMAIN: localhost
-          ROOT_URL: http://localhost:3000/
+          DOMAIN: ${DOMAIN}
+          ROOT_URL: ${ADDRESS}
           DISABLE_SSH: "true" # Git works over HTTP
         service:
           DISABLE_REGISTRATION: "true"

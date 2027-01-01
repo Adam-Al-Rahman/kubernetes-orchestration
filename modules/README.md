@@ -10,6 +10,7 @@ Each folder is one service that `klab` can turn on in `klab.yaml`. klab installs
 | `forgejo` | Git, issues and packages | `services: {forgejo: on}` |
 | `monitoring` | Measurements, alerts and dashboards | `services: {monitoring: on}` |
 | `infisical` | A place for the secrets of a team. Needs `postgres` | `services: {infisical: on}` |
+| `gateway` | HTTPS from the internet, with certificates and limits | When something has a `domain` |
 | `database` | The database and the user of one application | For each entry of `apps` with `uses: [postgres]` |
 | `app` | One application: its bucket, cache, network rules and scaling | For each entry of `apps` |
 

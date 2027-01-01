@@ -30,10 +30,10 @@ scrape_configs:
     honor_labels: true
     kubernetes_sd_configs:
       - role: pod
-        namespaces: {names: [monitoring, monitoring-node, flux-system, postgres, kube-system]}
+        namespaces: {names: [monitoring, monitoring-node, gateway, flux-system, postgres, kube-system]}
     relabel_configs:
       - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_label_app, __meta_kubernetes_pod_label_k8s_app, __meta_kubernetes_pod_container_port_number]
-        regex: "monitoring;victoria-metrics;;;8428|monitoring;vmalert;;;8880|monitoring;alertmanager;;;9093|monitoring;grafana;;;3000|monitoring;kube-state-metrics;;;8080|monitoring-node;node-exporter;;;9100|flux-system;[^;]*;[^;]*;;8080|postgres;postgresql;[^;]*;;9187|kube-system;[^;]*;[^;]*;kube-dns;9153"
+        regex: "monitoring;victoria-metrics;;;8428|monitoring;vmalert;;;8880|monitoring;alertmanager;;;9093|monitoring;grafana;;;3000|monitoring;kube-state-metrics;;;8080|monitoring-node;node-exporter;;;9100|gateway;gateway;;;9100|flux-system;[^;]*;[^;]*;;8080|postgres;postgresql;[^;]*;;9187|kube-system;[^;]*;[^;]*;kube-dns;9153"
         action: keep
       - {source_labels: [__meta_kubernetes_pod_phase], regex: "Succeeded|Failed", action: drop}
       - {source_labels: [__meta_kubernetes_namespace], target_label: namespace}

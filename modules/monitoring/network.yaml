@@ -56,6 +56,9 @@ spec:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: monitoring-node
         app.kubernetes.io/name: node-exporter
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: gateway
+        app.kubernetes.io/name: gateway
     toPorts:
     - ports:
       - port: '9100'
