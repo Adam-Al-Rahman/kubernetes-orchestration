@@ -43,27 +43,3 @@ image = "quay.io/k0sproject/coredns"
 id = "GHSA-6gx8-r37x-4vw8"
 until = 2027-02-28
 reason = "Comes with k0s 1.36.8, the newest 1.36 release. CoreDNS is not configured to serve gRPC or its HTTP gateway."
-
-[[accept]]
-image = "docker.io/openebs/linux-utils"
-id = "CVE-2026-115557"
-until = 2027-02-28
-reason = "4.6.0 is the newest release. Concerns encrypted connections; this helper only makes, prepares and deletes folders, for seconds, and opens no connections."
-
-[[accept]]
-image = "docker.io/openebs/linux-utils"
-id = "CVE-2026-19445"
-until = 2027-02-28
-reason = "4.6.0 is the newest release. Concerns encrypted connections; this helper only makes, prepares and deletes folders, for seconds, and opens no connections."
-
-[[accept]]
-image = "docker.io/openebs/linux-utils"
-id = "CVE-2026-63073"
-until = 2027-02-28
-reason = "4.6.0 is the newest release. Concerns encrypted connections; this helper only makes, prepares and deletes folders, for seconds, and opens no connections."
-
-[[accept]]
-image = "docker.io/openebs/linux-utils"
-id = "CVE-2026-75803"
-until = 2027-02-28
-reason = "4.6.0 is the newest release. Concerns encrypted connections; this helper only makes, prepares and deletes folders, for seconds, and opens no connections."
