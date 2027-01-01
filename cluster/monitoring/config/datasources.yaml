@@ -1,8 +1,0 @@
-apiVersion: 1
-datasources:
-  - name: Metrics
-    uid: metrics
-    type: prometheus
-    url: http://victoria-metrics.monitoring.svc.cluster.local:8428
-    isDefault: true
-    jsonData: {timeInterval: 30s, httpMethod: POST}

@@ -1,26 +1,12 @@
-# Local secrets and recovery material
-.secrets/
-# This machine's copy of k0sctl.template.yaml
-/k0sctl.yaml
-/k0sctl.yaml.new
-# klab state: contains the cluster-admin kubeconfig
+# klab keeps passwords outside this repository; these must never get in
+.secrets
 .klab/
-k0s_backup_*.tar.gz
-*:Zone.Identifier
-.env
-.env.*
+.klab-secrets/
 *.key
 *.pem
-kubeconfig
-kubeconfig.*
+.env
+.env.*
+kubeconfig*
 *.kubeconfig
-
-# Local build and editor files
-.target/
-target/
-.DS_Store
-*.swp
-*.swo
-*~
+*:Zone.Identifier
 __pycache__/
-.ruff_cache/

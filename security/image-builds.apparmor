@@ -1,7 +1,0 @@
-# Only for the image builder of build jobs, on machines with AppArmor. Ubuntu lets no program
-# make a user namespace unless a profile allows it, and the usual container profile forbids mounts.
-# The pod's own user namespace, security/image-builds.json and the lack of root still limit it.
-abi <abi/4.0>,
-profile image-builds flags=(unconfined) {
-  userns,
-}

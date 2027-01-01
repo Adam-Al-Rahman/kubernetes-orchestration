@@ -21,5 +21,3 @@ Rules for a module:
 - It names the passwords it needs in its first lines. klab makes them and puts them into the cluster; they are never in this repository.
 - Images and charts have exact versions, and images a digest.
 - Parts that must wait for each other are Flux Kustomizations in the module's `kustomization.yaml`.
-
-The folder `cluster/` is the older setup that `./up` installs. It does not use these modules.

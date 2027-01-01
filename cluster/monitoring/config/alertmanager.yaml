@@ -1,9 +1,0 @@
-# The notifier on the node reads the alerts from here (scripts/alert-notify.py).
-# To also send e-mail or chat messages, add a receiver; keep its password in Infisical.
-route:
-  receiver: desktop
-receivers:
-  - name: desktop
-inhibit_rules:
-  - source_matchers: [alertname = NodeNotReady]
-    target_matchers: [alertname =~ "AppNotFullyRunning|SiteDown|DatabaseDown|MonitoringBlind"]
