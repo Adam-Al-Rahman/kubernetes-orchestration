@@ -7,10 +7,8 @@ metadata:
     fluxcd.controlplane.io/reconcileEvery: 1h
 spec:
   wait: true
-  inputsFrom:
-    - apiVersion: fluxcd.controlplane.io/v1
-      kind: ResourceSetInputProvider
-      name: app-${NAME}
+  # A list with one item: the settings of the application.
+  inputs: ${SETTINGS}
   steps:
     # What the application needs, before it starts.
     - name: services
@@ -21,7 +19,7 @@ spec:
         metadata:
           name: app-<< inputs.name >>
           labels:
-            klab.io/app: << inputs.name >>
+            klab.io/app: << inputs.name | quote >>
             klab.io/uses-postgres: << has "postgres" inputs.uses | quote >>
             klab.io/uses-rustfs: << has "rustfs" inputs.uses | quote >>
             klab.io/internet: << inputs.internet | quote >>
@@ -58,36 +56,6 @@ spec:
                     - port: "6379"
                       protocol: TCP
           <<- end >>
-        <<- if has "postgres" inputs.uses >>
-        ---
-        # Its own user and database, both with its name. Removing the
-        # application keeps them, with all data.
-        apiVersion: postgresql.cnpg.io/v1
-        kind: DatabaseRole
-        metadata:
-          name: app-<< inputs.name >>
-          namespace: postgres
-        spec:
-          cluster:
-            name: postgres
-          name: << inputs.name | quote >>
-          login: true
-          passwordSecret:
-            name: app-<< inputs.name >>
-          databaseRoleReclaimPolicy: retain
-        ---
-        apiVersion: postgresql.cnpg.io/v1
-        kind: Database
-        metadata:
-          name: app-<< inputs.name >>
-          namespace: postgres
-        spec:
-          cluster:
-            name: postgres
-          name: << inputs.name | quote >>
-          owner: << inputs.name | quote >>
-          databaseReclaimPolicy: retain
-        <<- end >>
         <<- if has "rustfs" inputs.uses >>
         ---
         # Its own bucket, and a user that can reach only this bucket.

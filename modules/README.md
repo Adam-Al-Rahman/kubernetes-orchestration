@@ -7,7 +7,8 @@ Each folder is one service that `klab` can turn on in `klab.yaml`. klab installs
 | `base` | Storage classes, priorities and the closed network | Always |
 | `postgres` | PostgreSQL, run by CloudNativePG | `services: {postgres: on}` |
 | `rustfs` | S3 storage | `services: {rustfs: on}` |
-| `app` | One application: its database, bucket, cache, network rules and scaling | Once for each entry of `apps` |
+| `database` | The database and the user of one application | For each entry of `apps` with `uses: [postgres]` |
+| `app` | One application: its bucket, cache, network rules and scaling | For each entry of `apps` |
 
 Rules for a module:
 

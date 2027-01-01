@@ -1,11 +1,10 @@
 # One application of klab.yaml. klab installs this folder once for each, with
-# its name in ${NAME} and its settings in the ResourceSetInputProvider app-${NAME}.
+# its name in ${NAME} and its settings, as JSON, in ${SETTINGS}.
 #
 # Needs these Secrets, which klab makes:
 #   app-NAME/connections    addresses and passwords, as environment variables
 #   app-NAME/secrets        what `klab secrets set` was given
 #   app-NAME/postgres-ca    ca.crt             with `uses: [postgres]`
-#   postgres/app-NAME       username, password with `uses: [postgres]`
 #   app-NAME/valkey         VALKEY_PASSWORD    with `uses: [valkey]`
 #   rustfs/app-NAME         S3_SECRET          with `uses: [rustfs]`
 apiVersion: kustomize.config.k8s.io/v1beta1

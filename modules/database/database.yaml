@@ -1,0 +1,25 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: app-${NAME}
+  namespace: postgres
+spec:
+  cluster:
+    name: postgres
+  name: "${NAME}"
+  login: true
+  passwordSecret:
+    name: app-${NAME}
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: app-${NAME}
+  namespace: postgres
+spec:
+  cluster:
+    name: postgres
+  name: "${NAME}"
+  owner: "${NAME}"
+  databaseReclaimPolicy: retain
