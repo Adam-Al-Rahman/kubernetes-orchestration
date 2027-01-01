@@ -1,0 +1,9 @@
+# The way in from the internet: HTTPS with certificates that renew by themselves.
+# klab installs it only when klab.yaml has a domain. Its settings, as JSON, are in
+# ${SETTINGS}:
+#   email, server, ca    for the certificates; `ca` only for a private authority
+#   sites                name, domain, url, and login: a path with a strict limit
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gateway.yaml

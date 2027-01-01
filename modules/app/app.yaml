@@ -1,0 +1,466 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: app-${NAME}
+  namespace: flux-system
+  annotations:
+    fluxcd.controlplane.io/reconcileEvery: 1h
+spec:
+  wait: true
+  # A list with one item: the settings of the application.
+  inputs: ${SETTINGS}
+  steps:
+    # What the application needs, before it starts.
+    - name: services
+      timeout: 5m
+      resourcesTemplate: |
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: app-<< inputs.name >>
+          labels:
+            klab.io/app: << inputs.name | quote >>
+            klab.io/uses-postgres: << has "postgres" inputs.uses | quote >>
+            klab.io/uses-rustfs: << has "rustfs" inputs.uses | quote >>
+            klab.io/internet: << inputs.internet | quote >>
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/audit: restricted
+            pod-security.kubernetes.io/warn: restricted
+        ---
+        apiVersion: cilium.io/v2
+        kind: CiliumNetworkPolicy
+        metadata:
+          name: app
+          namespace: app-<< inputs.name >>
+        spec:
+          description: Visitors arrive through the gateway only.
+          endpointSelector:
+            matchLabels:
+              app.kubernetes.io/name: app
+          ingress:
+            - fromEndpoints:
+                - matchLabels:
+                    k8s:io.kubernetes.pod.namespace: gateway
+                    app.kubernetes.io/name: gateway
+              toPorts:
+                - ports:
+                    - port: << inputs.port | quote >>
+                      protocol: TCP
+          <<- if has "valkey" inputs.uses >>
+          egress:
+            - toEndpoints:
+                - matchLabels:
+                    app.kubernetes.io/name: valkey
+              toPorts:
+                - ports:
+                    - port: "6379"
+                      protocol: TCP
+          <<- end >>
+        <<- if has "rustfs" inputs.uses >>
+        ---
+        # Its own bucket, and a user that can reach only this bucket.
+        apiVersion: batch/v1
+        kind: Job
+        metadata:
+          name: app-<< inputs.name >>
+          namespace: rustfs
+          annotations:
+            fluxcd.controlplane.io/force: enabled
+            fluxcd.controlplane.io/recreateOnFailure: enabled
+        spec:
+          backoffLimit: 6
+          activeDeadlineSeconds: 280
+          template:
+            metadata:
+              labels:
+                klab.io/job: storage
+              annotations:
+                klab.io/secrets: << inputs.secrets | quote >>
+            spec:
+              restartPolicy: OnFailure
+              automountServiceAccountToken: false
+              enableServiceLinks: false
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 1000
+                runAsGroup: 1000
+                seccompProfile:
+                  type: RuntimeDefault
+              containers:
+                - name: storage
+                  image: docker.io/rustfs/rc:v0.1.40@sha256:2efea3a709947d58b6d501aa62272dad09970de8225664875e7b3f733d558f43
+                  command: ["sh", "-euc"]
+                  args:
+                    - |
+                      export RC_HOST_s="http://$ADMIN:$ADMIN_PASSWORD@rustfs-svc.rustfs.svc.cluster.local:9000"
+                      rc ready s
+                      rc --quiet bucket create --ignore-existing "s/$APP"
+                      printf '{"Version": "2012-10-17", "Statement": [
+                        {"Effect": "Allow", "Resource": ["arn:aws:s3:::%s"],
+                         "Action": ["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"]},
+                        {"Effect": "Allow", "Resource": ["arn:aws:s3:::%s/*"],
+                         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]}]}' "$APP" "$APP" > /tmp/policy.json
+                      rc --quiet admin policy create s "$APP" /tmp/policy.json
+                      rc --quiet admin user add s "$APP" --secret-from-env S3_SECRET
+                      rc --quiet admin policy attach s "$APP" --user "$APP"
+                  env:
+                    - name: HOME
+                      value: /tmp
+                    - name: APP
+                      value: << inputs.name | quote >>
+                    - name: ADMIN
+                      valueFrom:
+                        secretKeyRef:
+                          name: rustfs-credentials
+                          key: RUSTFS_ACCESS_KEY
+                    - name: ADMIN_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: rustfs-credentials
+                          key: RUSTFS_SECRET_KEY
+                    - name: S3_SECRET
+                      valueFrom:
+                        secretKeyRef:
+                          name: app-<< inputs.name >>
+                          key: S3_SECRET
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop: [ALL]
+                  resources:
+                    requests:
+                      cpu: 10m
+                      memory: 32Mi
+                    limits:
+                      memory: 128Mi
+                  volumeMounts:
+                    - name: tmp
+                      mountPath: /tmp
+              volumes:
+                - name: tmp
+                  emptyDir:
+                    medium: Memory
+                    sizeLimit: 8Mi
+        <<- end >>
+        <<- if has "valkey" inputs.uses >>
+        ---
+        # A small Valkey of its own (a few megabytes), so that no application can
+        # see, fill or empty the cache of another.
+        apiVersion: cilium.io/v2
+        kind: CiliumNetworkPolicy
+        metadata:
+          name: valkey
+          namespace: app-<< inputs.name >>
+        spec:
+          endpointSelector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+          ingress:
+            - fromEndpoints:
+                - matchLabels:
+                    app.kubernetes.io/name: app
+              toPorts:
+                - ports:
+                    - port: "6379"
+                      protocol: TCP
+        ---
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: valkey
+          namespace: app-<< inputs.name >>
+        data:
+          valkey.conf: |
+            # The password is written to memory at start, so it is not in the process list.
+            include /run/valkey/auth.conf
+            dir /data
+            appendonly yes
+            # Half the memory limit: rewriting the log can briefly double memory use.
+            maxmemory 128mb
+            # When full, remove only what has an expiry date. Job queues have none.
+            maxmemory-policy volatile-lru
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: valkey
+          namespace: app-<< inputs.name >>
+        spec:
+          selector:
+            app.kubernetes.io/name: valkey
+          ports:
+            - name: valkey
+              port: 6379
+              targetPort: valkey
+        ---
+        apiVersion: apps/v1
+        kind: StatefulSet
+        metadata:
+          name: valkey
+          namespace: app-<< inputs.name >>
+        spec:
+          serviceName: valkey
+          replicas: 1
+          selector:
+            matchLabels:
+              app.kubernetes.io/name: valkey
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/name: valkey
+              annotations:
+                klab.io/secrets: << inputs.secrets | quote >>
+            spec:
+              automountServiceAccountToken: false
+              enableServiceLinks: false
+              priorityClassName: platform-critical
+              securityContext:
+                # UID/GID of the valkey account in the Alpine image.
+                runAsNonRoot: true
+                runAsUser: 999
+                runAsGroup: 1000
+                fsGroup: 1000
+                fsGroupChangePolicy: OnRootMismatch
+                seccompProfile:
+                  type: RuntimeDefault
+              containers:
+                - name: valkey
+                  image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+                  command: ["sh", "-ec"]
+                  args:
+                    - |
+                      umask 077
+                      printf 'requirepass "%s"\n' "$VALKEY_PASSWORD" > /run/valkey/auth.conf
+                      exec valkey-server /etc/valkey/valkey.conf
+                  ports:
+                    - name: valkey
+                      containerPort: 6379
+                  env:
+                    - name: VALKEY_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: valkey
+                          key: VALKEY_PASSWORD
+                  readinessProbe:
+                    exec:
+                      command: ["sh", "-ec", "REDISCLI_AUTH=\"$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+                    periodSeconds: 5
+                    timeoutSeconds: 3
+                  livenessProbe:
+                    exec:
+                      command: ["sh", "-ec", "REDISCLI_AUTH=\"$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+                    initialDelaySeconds: 20
+                    periodSeconds: 20
+                    timeoutSeconds: 3
+                    failureThreshold: 6
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop: [ALL]
+                  resources:
+                    requests:
+                      cpu: 10m
+                      memory: 32Mi
+                    limits:
+                      memory: 256Mi
+                  volumeMounts:
+                    - name: data
+                      mountPath: /data
+                    - name: config
+                      mountPath: /etc/valkey
+                      readOnly: true
+                    - name: run
+                      mountPath: /run/valkey
+              volumes:
+                - name: config
+                  configMap:
+                    name: valkey
+                - name: run
+                  emptyDir:
+                    medium: Memory
+                    sizeLimit: 1Mi
+          volumeClaimTemplates:
+            - metadata:
+                name: data
+              spec:
+                accessModes: [ReadWriteOnce]
+                storageClassName: openebs-hostpath-retain
+                resources:
+                  requests:
+                    storage: 2Gi
+        <<- end >>
+
+    - name: app
+      timeout: 10m
+      resourcesTemplate: |
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: app
+          namespace: app-<< inputs.name >>
+        spec:
+          <<- if eq (int inputs.min) (int inputs.max) >>
+          replicas: << inputs.min >>
+          <<- end >>
+          revisionHistoryLimit: 3
+          strategy:
+            # The old version answers until the new one is ready.
+            rollingUpdate:
+              maxUnavailable: 0
+              maxSurge: 1
+          selector:
+            matchLabels:
+              app.kubernetes.io/name: app
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/name: app
+              annotations:
+                # New passwords restart the application.
+                klab.io/secrets: << inputs.secrets | quote >>
+            spec:
+              automountServiceAccountToken: false
+              enableServiceLinks: false
+              <<- if inputs.registry >>
+              imagePullSecrets:
+                - name: registry
+              <<- end >>
+              # Away from a machine that fails, after 30 seconds instead of 5 minutes.
+              tolerations:
+                - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+                - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+              # Copies on different machines, where there are several.
+              topologySpreadConstraints:
+                - maxSkew: 1
+                  topologyKey: kubernetes.io/hostname
+                  whenUnsatisfiable: ScheduleAnyway
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: app
+              securityContext:
+                runAsNonRoot: true
+                <<- if inputs.user >>
+                runAsUser: << int64 inputs.user >>
+                <<- end >>
+                seccompProfile:
+                  type: RuntimeDefault
+              containers:
+                - name: app
+                  image: << inputs.image | quote >>
+                  <<- if inputs.command >>
+                  command: << inputs.command | toJson >>
+                  <<- end >>
+                  ports:
+                    - name: http
+                      containerPort: << inputs.port >>
+                  envFrom:
+                    - secretRef:
+                        name: connections
+                    - secretRef:
+                        name: secrets
+                  env:
+                    - name: PORT
+                      value: << inputs.port | quote >>
+                    <<- range $name, $value := inputs.env >>
+                    - name: << $name | quote >>
+                      value: << $value | quote >>
+                    <<- end >>
+                  startupProbe:
+                    httpGet: &health
+                      path: << inputs.health | quote >>
+                      port: http
+                    periodSeconds: 2
+                    timeoutSeconds: 3
+                    failureThreshold: 60
+                  readinessProbe:
+                    httpGet: *health
+                    periodSeconds: 5
+                    timeoutSeconds: 3
+                  livenessProbe:
+                    httpGet: *health
+                    periodSeconds: 20
+                    timeoutSeconds: 5
+                    failureThreshold: 6
+                  lifecycle:
+                    # Time for the gateway to stop sending visitors here.
+                    preStop:
+                      sleep:
+                        seconds: 5
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop: [ALL]
+                  resources:
+                    requests:
+                      cpu: << inputs.cpu | quote >>
+                      memory: << inputs.memory | quote >>
+                    limits:
+                      memory: << inputs.memory | quote >>
+                  volumeMounts:
+                    - name: tmp
+                      mountPath: /tmp
+                    <<- if has "postgres" inputs.uses >>
+                    - name: postgres-ca
+                      mountPath: /etc/klab/postgres
+                      readOnly: true
+                    <<- end >>
+              volumes:
+                - name: tmp
+                  emptyDir:
+                    sizeLimit: 1Gi
+                <<- if has "postgres" inputs.uses >>
+                - name: postgres-ca
+                  secret:
+                    secretName: postgres-ca
+                <<- end >>
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: app
+          namespace: app-<< inputs.name >>
+        spec:
+          selector:
+            app.kubernetes.io/name: app
+          ports:
+            - name: http
+              port: 80
+              targetPort: http
+        <<- if gt (int inputs.max) (int inputs.min) >>
+        ---
+        apiVersion: autoscaling/v2
+        kind: HorizontalPodAutoscaler
+        metadata:
+          name: app
+          namespace: app-<< inputs.name >>
+        spec:
+          scaleTargetRef:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: app
+          minReplicas: << inputs.min >>
+          maxReplicas: << inputs.max >>
+          metrics:
+            - type: Resource
+              resource:
+                name: cpu
+                target:
+                  type: Utilization
+                  averageUtilization: 80
+        <<- end >>
+        <<- if gt (int inputs.min) 1 >>
+        ---
+        # Maintenance of a machine stops one copy at a time.
+        apiVersion: policy/v1
+        kind: PodDisruptionBudget
+        metadata:
+          name: app
+          namespace: app-<< inputs.name >>
+        spec:
+          maxUnavailable: 1
+          selector:
+            matchLabels:
+              app.kubernetes.io/name: app
+        <<- end >>

@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 KUBECTL = os.environ.get("KUBECTL", "kubectl")
 CONFIG = os.environ.get("KLAB_CONFIG", "k0sctl.yaml")
 CLUSTER = ROOT / "cluster"
+MODULES = ROOT / "modules"
 
 
 def run(*args, stdin=None):
@@ -43,7 +44,7 @@ def check_config():
 
 def not_there_yet():
     """Matches complaints about what Flux installs before it applies the layer in question."""
-    declared = {name for file in CLUSTER.rglob("*.yaml")
+    declared = {name for file in [*CLUSTER.rglob("*.yaml"), *MODULES.rglob("*.yaml")]
                 for name in re.findall(r"^kind: Namespace\nmetadata:\n  name: (\S+)", file.read_text(), re.M)}
     versions = set(run(KUBECTL, "api-versions").stdout.split())
 
@@ -64,7 +65,7 @@ def check_layers():
         yield f"{folder.relative_to(ROOT)}: a layer needs both a kustomization.yaml and an entry in cluster/sync"
     online = run(KUBECTL, "get", "--raw", "/readyz").returncode == 0
     expected, waiting = not_there_yet(), []
-    for folder in sorted((layers & folders) | {CLUSTER}):
+    for folder in sorted((layers & folders) | {CLUSTER} | {file.parent for file in MODULES.rglob("kustomization.yaml")}):
         built = run(KUBECTL, "kustomize", folder)
         # Flux fills in ${NAME:=default}.
         built.stdout = re.sub(r"\$\{[A-Z_]+:=([^}]*)\}", r"\1", built.stdout)
@@ -86,7 +87,7 @@ def check_layers():
 
 
 def check_images():
-    for file in CLUSTER.rglob("*.yaml"):
+    for file in [*CLUSTER.rglob("*.yaml"), *MODULES.rglob("*.yaml")]:
         for image in re.findall(r"^\s*(?:- )?(?:image|imageName): (?:&\S+ )?([^\s*]\S*)$", file.read_text(), re.M):
             if "@sha256:" not in image:
                 yield f"{file.relative_to(ROOT)}: {image} has no digest"

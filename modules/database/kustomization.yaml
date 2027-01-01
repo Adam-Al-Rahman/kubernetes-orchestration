@@ -1,0 +1,11 @@
+# The database of one application: its own user and database, both named ${NAME}.
+# Removing the application keeps them, with all data.
+#
+# Needs the Secret postgres/app-NAME with username and password, which klab makes.
+#
+# Flux does not know when these two are done, so whoever installs this folder
+# needs `healthCheckExprs` with `status.applied`. klab has them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - database.yaml

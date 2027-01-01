@@ -1,0 +1,38 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  description: HTTPS to the internet for mirrors, migrations and webhooks. People use `klab login forgejo`.
+  endpointSelector: {}
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: gateway
+        app.kubernetes.io/name: gateway
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: forgejo-runner
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: keda
+        app: keda-operator
+    toPorts:
+    - ports:
+      - port: '3000'
+        protocol: TCP
+  egress:
+  - toCIDRSet:
+    - cidr: 0.0.0.0/0
+      except:
+      - 0.0.0.0/8
+      - 10.0.0.0/8
+      - 100.64.0.0/10
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 224.0.0.0/4
+    toPorts:
+    - ports:
+      - port: '443'
+        protocol: TCP

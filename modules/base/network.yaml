@@ -1,0 +1,45 @@
+# Every namespace is closed by default, in both directions, including new ones.
+# The modules open what their service needs. Port-forwarding and kubelet health
+# checks come from the node itself and keep working.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  description: Deny everything except DNS lookups of cluster services.
+  endpointSelector:
+    matchExpressions:
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: NotIn
+        # Kubernetes' own parts. Flux brings its own policies.
+        values: [kube-system, openebs, nvidia-device-plugin, flux-system]
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+---
+# For namespaces with the label klab.io/internet: "true".
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: internet-clients
+spec:
+  description: Public addresses only, not this computer or the home or office network.
+  endpointSelector:
+    matchLabels:
+      k8s:io.cilium.k8s.namespace.labels.klab.io/internet: "true"
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

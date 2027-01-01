@@ -1,0 +1,106 @@
+# Every alert says what is wrong and what to do. critical = act now.
+groups:
+  - name: machines
+    rules:
+      - alert: MemoryAlmostFull
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of memory is free on {{ $labels.node }}"
+          action: Lower the memory of an application, or add a machine with klab node add.
+      - alert: SwapHeavilyUsed
+        expr: node_memory_SwapTotal_bytes > 0 and node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes < 0.5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: More than half of the swap is in use
+          action: Something needs more memory than this machine has; see the Platform dashboard.
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.12
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of the disk is free on {{ $labels.node }}"
+          action: Free some space. Kubernetes starts stopping pods at 10%.
+      - alert: DiskFullSoon
+        expr: predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[12h], 3 * 86400) < 0 and node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.4
+        for: 2h
+        labels: {severity: warning}
+        annotations:
+          summary: At this rate the disk is full within 3 days
+          action: Find out what is growing.
+  - name: kubernetes
+    rules:
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Node {{ $labels.node }} is not ready"
+          action: "Run: klab status"
+      - alert: AppNotFullyRunning
+        expr: |
+          label_replace(kube_deployment_spec_replicas - kube_deployment_status_replicas_available > 0, "app", "$1", "deployment", "(.*)")
+          or label_replace(kube_statefulset_replicas - kube_statefulset_status_replicas_ready > 0, "app", "$1", "statefulset", "(.*)")
+          or label_replace(kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_ready > 0, "app", "$1", "daemonset", "(.*)")
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.app }} has copies that are not running"
+          action: "Run: klab status"
+      - alert: ContainerKeepsRestarting
+        expr: increase_prometheus(kube_pod_container_status_restarts_total[30m]) > 3
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} keeps restarting"
+          action: "Read its log: klab logs, or look at the Platform dashboard"
+      - alert: ContainerOutOfMemory
+        expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1 and on (namespace, pod, container) increase_prometheus(kube_pod_container_status_restarts_total[30m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.container }} was stopped for using too much memory"
+          action: Raise its memory in klab.yaml.
+      - alert: DeploymentFromGitFailed
+        expr: flux_resource_info{ready="False", suspended!="True"} == 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Flux cannot apply {{ $labels.kind }} {{ $labels.name }}"
+          action: "Run: klab up"
+  - name: data
+    rules:
+      - alert: DatabaseDown
+        expr: cnpg_collector_up == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "PostgreSQL is down"
+          action: "Run: klab up"
+  - name: access
+    rules:
+      - alert: CertificateNotRenewed
+        expr: traefik_tls_certs_not_after - time() < 14 * 86400
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: "The certificate of {{ $labels.sans }} ends in {{ $value | humanizeDuration }}"
+          action: Check that its domain still points to this platform, and that port 443 is open.
+  - name: builds
+    rules:
+      - alert: BuildsDoNotStart
+        expr: increase_prometheus(keda_scaler_detail_errors_total[15m]) > 20 or increase_prometheus(keda_scaled_job_errors_total[15m]) > 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: KEDA cannot start build jobs for Forgejo
+          action: "Run: klab up"
+  - name: monitoring
+    rules:
+      - alert: MonitoringBlind
+        expr: up == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "No measurements from {{ $labels.job }}"
+          action: "Run: klab status"
