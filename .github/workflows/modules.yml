@@ -47,10 +47,11 @@ jobs:
         if: matrix.runner == 'ubuntu-24.04'
         run: |
           # CRI-O keeps every image, also of services that the test removed again.
-          sudo jq -r '.[] | .names[]? | select(contains("@sha256:"))' /var/lib/containers/storage/overlay-images/images.json |
+          sudo jq -r '.[] | .names // [] | (map(select(contains("@sha256:"))) + .)[0] // empty' /var/lib/containers/storage/overlay-images/images.json |
             sort -u > "images-${{ matrix.test }}.txt"
           cat "images-${{ matrix.test }}.txt"
-          [ -s "images-${{ matrix.test }}.txt" ]
+          # Part of every cluster: without it, the list is not complete.
+          grep -q coredns "images-${{ matrix.test }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.runner == 'ubuntu-24.04'
         with:
@@ -80,6 +81,6 @@ jobs:
           echo "$PWD" >> "$GITHUB_PATH"
       - name: Scan every image that ran
         run: |
-          # An image that a test built itself exists nowhere else.
-          sort -u images-*.txt | grep -v '^git\.example\.com/' > images.txt
+          # Without the images that only the tests use.
+          sort -u images-*.txt | grep -vE '^(git\.example\.com|docker\.io/library/python[:@])' > images.txt
           python3 -I tests/scan-images.py images.txt
