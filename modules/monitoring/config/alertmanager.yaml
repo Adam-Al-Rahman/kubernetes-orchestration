@@ -1,0 +1,8 @@
+# `klab status` shows the alerts. To also send e-mail or chat messages, add a receiver.
+route:
+  receiver: klab
+receivers:
+  - name: klab
+inhibit_rules:
+  - source_matchers: [alertname = NodeNotReady]
+    target_matchers: [alertname =~ "AppNotFullyRunning|DatabaseDown|MonitoringBlind"]

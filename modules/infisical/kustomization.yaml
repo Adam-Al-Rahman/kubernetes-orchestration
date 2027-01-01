@@ -1,0 +1,12 @@
+# A place for the secrets of a team. Needs the module postgres, and the module
+# database with the name infisical.
+# Needs these Secrets in the namespace infisical, which klab makes:
+#   infisical-secrets    ENCRYPTION_KEY, AUTH_SECRET, DB_CONNECTION_URI, REDIS_URL
+#   infisical-valkey     VALKEY_PASSWORD
+#   postgres-ca          ca.crt
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - infisical.yaml
+  - valkey.yaml
+  - network.yaml

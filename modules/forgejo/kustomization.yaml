@@ -1,0 +1,7 @@
+# Git, issues and packages.
+# Needs the Secret forgejo/forgejo-admin (username, password), which klab makes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - forgejo.yaml
+  - network.yaml
