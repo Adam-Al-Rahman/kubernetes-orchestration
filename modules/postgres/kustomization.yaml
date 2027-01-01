@@ -1,0 +1,6 @@
+# PostgreSQL. Needs the Secret postgres/postgres-server-ca (ca.crt, ca.key).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - sync.yaml

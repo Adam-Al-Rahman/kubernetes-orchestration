@@ -1,0 +1,6 @@
+# S3 storage. Needs the Secret rustfs/rustfs-credentials (RUSTFS_ACCESS_KEY, RUSTFS_SECRET_KEY).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rustfs.yaml
+  - network.yaml
