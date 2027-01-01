@@ -43,3 +43,40 @@ spec:
               protocol: TCP
             - port: "9001"
               protocol: TCP
+---
+# Jobs that make the bucket and the user of an application (modules/app).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: storage-jobs
+  namespace: rustfs
+spec:
+  endpointSelector:
+    matchLabels:
+      klab.io/job: storage
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: rustfs
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: rustfs-jobs
+  namespace: rustfs
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: rustfs
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            klab.io/job: storage
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
