@@ -30,6 +30,11 @@ spec:
   sourceRef:
     kind: GitRepository
     name: modules
+  postBuild:
+    # klab sends both with quotes of their own: Flux drops the ones in this file.
+    substitute:
+      INSTANCES: ${INSTANCES}
+      SEVERAL: ${SEVERAL}
   wait: true
   healthCheckExprs:
     - apiVersion: postgresql.cnpg.io/v1

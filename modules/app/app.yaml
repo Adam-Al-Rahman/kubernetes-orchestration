@@ -323,6 +323,10 @@ spec:
             spec:
               automountServiceAccountToken: false
               enableServiceLinks: false
+              # Away from a machine that fails, after 30 seconds instead of 5 minutes.
+              tolerations:
+                - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+                - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
               # Copies on different machines, where there are several.
               topologySpreadConstraints:
                 - maxSkew: 1

@@ -41,6 +41,11 @@ spec:
       remediateLastFailure: true
   values:
     replicaCount: 1
+    # It moves the database to another machine when one fails, so it must itself
+    # leave that machine quickly: after 30 seconds instead of 5 minutes.
+    tolerations:
+      - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+      - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
     crds:
       create: true
     resources:
