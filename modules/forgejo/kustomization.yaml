@@ -1,6 +1,7 @@
 # Git, issues and packages.
 # Needs the Secret forgejo/forgejo-admin (username, password), which klab makes,
 # and the name and the address of the website in ${DOMAIN} and ${ADDRESS}.
+# ${BUILDS} is "true" when there is a runner for builds, with these quotes.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

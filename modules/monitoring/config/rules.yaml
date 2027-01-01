@@ -86,6 +86,15 @@ groups:
         annotations:
           summary: "The certificate of {{ $labels.sans }} ends in {{ $value | humanizeDuration }}"
           action: Check that its domain still points to this platform, and that port 443 is open.
+  - name: builds
+    rules:
+      - alert: BuildsDoNotStart
+        expr: increase_prometheus(keda_scaler_detail_errors_total[15m]) > 20 or increase_prometheus(keda_scaled_job_errors_total[15m]) > 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: KEDA cannot start build jobs for Forgejo
+          action: "Run: klab up"
   - name: monitoring
     rules:
       - alert: MonitoringBlind

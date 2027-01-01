@@ -11,6 +11,11 @@ spec:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: gateway
         app.kubernetes.io/name: gateway
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: forgejo-runner
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: keda
+        app: keda-operator
     toPorts:
     - ports:
       - port: '3000'

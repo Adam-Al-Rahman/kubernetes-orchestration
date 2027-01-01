@@ -1,0 +1,99 @@
+# Starts a build job when Forgejo has work for one, and nothing otherwise.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keda
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: keda
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://kedacore.github.io/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: keda
+  namespace: keda
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: keda
+      version: "2.21.2"
+      sourceRef:
+        kind: HelmRepository
+        name: keda
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    force: false
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  values:
+    # It has no permissions, and can read no secrets, outside this namespace and its own.
+    watchNamespace: forgejo-runner
+    rbac:
+      enabledCustomScaledRefKinds: false
+    image:
+      pullPolicy: IfNotPresent
+      keda:
+        tag: "2.21.2@sha256:23a924c8e5af169e337d6dd2615428b568e7512aeafb09cf292805ddd623a9f0"
+    # Only for scaling Deployments; jobs need neither of these.
+    metricsServer:
+      enabled: false
+    webhooks:
+      enabled: false
+    prometheus:
+      operator:
+        enabled: true
+    resources:
+      operator:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: keda-operator
+  namespace: keda
+spec:
+  endpointSelector: {}
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: monitoring
+        app.kubernetes.io/name: victoria-metrics
+    toPorts:
+    - ports:
+      - port: '8080'
+        protocol: TCP
+  egress:
+  - toEntities:
+    - kube-apiserver
+    toPorts:
+    - ports:
+      - port: '6443'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: forgejo
+        app.kubernetes.io/name: forgejo
+    toPorts:
+    - ports:
+      - port: '3000'
+        protocol: TCP

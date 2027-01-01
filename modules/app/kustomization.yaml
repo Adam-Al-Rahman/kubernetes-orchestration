@@ -4,6 +4,7 @@
 # Needs these Secrets, which klab makes:
 #   app-NAME/connections    addresses and passwords, as environment variables
 #   app-NAME/secrets        what `klab secrets set` was given
+#   app-NAME/registry       a login for Forgejo, when the image is stored there
 #   app-NAME/postgres-ca    ca.crt             with `uses: [postgres]`
 #   app-NAME/valkey         VALKEY_PASSWORD    with `uses: [valkey]`
 #   rustfs/app-NAME         S3_SECRET          with `uses: [rustfs]`

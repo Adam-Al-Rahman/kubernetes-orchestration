@@ -323,6 +323,10 @@ spec:
             spec:
               automountServiceAccountToken: false
               enableServiceLinks: false
+              <<- if inputs.registry >>
+              imagePullSecrets:
+                - name: registry
+              <<- end >>
               # Away from a machine that fails, after 30 seconds instead of 5 minutes.
               tolerations:
                 - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}

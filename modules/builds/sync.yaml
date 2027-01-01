@@ -1,0 +1,40 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: builds-keda
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 15m
+  path: ./modules/builds/keda
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: modules
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: builds-runner
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: builds-keda
+  interval: 1h
+  retryInterval: 1m
+  timeout: 15m
+  path: ./modules/builds/runner
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: modules
+  wait: true
+  postBuild:
+    substitute:
+      DOMAIN: ${DOMAIN}
+    substituteFrom:
+      # NODE, BUILDER_KEY and BUILDER_VALUE. klab makes it when it prepares the machine.
+      - kind: ConfigMap
+        name: builds

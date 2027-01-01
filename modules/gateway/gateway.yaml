@@ -37,6 +37,12 @@ spec:
                 - {port: "8443", protocol: TCP}
         - fromEndpoints:
             - matchLabels:
+                k8s:io.kubernetes.pod.namespace: forgejo-runner
+          toPorts:
+            - ports:
+                - {port: "8443", protocol: TCP}
+        - fromEndpoints:
+            - matchLabels:
                 k8s:io.kubernetes.pod.namespace: monitoring
                 app.kubernetes.io/name: victoria-metrics
           toPorts:
@@ -215,6 +221,7 @@ spec:
       namespace: gateway
     spec:
       type: LoadBalancer
+      clusterIP: 10.96.0.44 # fixed, because build jobs know it
       loadBalancerClass: io.cilium/node
       allocateLoadBalancerNodePorts: false
       # Keeps the address of the visitor, which the limits need.

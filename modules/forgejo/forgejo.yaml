@@ -109,7 +109,7 @@ spec:
           # Indexing all code costs memory and disk; enable when it is needed.
           REPO_INDEXER_ENABLED: "false"
         actions:
-          ENABLED: "false" # until there is a runner for builds
+          ENABLED: ${BUILDS}
         packages:
           ENABLED: "true"
         lfs:

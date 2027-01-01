@@ -1,0 +1,16 @@
+#!/bin/sh
+# Build a Dockerfile and store the image on Forgejo. For use in a workflow step.
+#   build-image OWNER/NAME:TAG [FOLDER] [options of buildctl build]
+# Needs REGISTRY_USER and REGISTRY_TOKEN, a Forgejo token that may write packages.
+set -eu
+image="$REGISTRY/${1:?usage: build-image OWNER/NAME:TAG [FOLDER]}"
+folder="${2:-.}"
+if [ $# -ge 2 ]; then shift 2; else shift; fi
+DOCKER_CONFIG="$(mktemp -d)"
+export DOCKER_CONFIG
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+printf '{"auths":{"%s":{"auth":"%s"}}}' "$REGISTRY" \
+  "$(printf '%s:%s' "${REGISTRY_USER:?is not set}" "${REGISTRY_TOKEN:?is not set}" | base64 -w0)" > "$DOCKER_CONFIG/config.json"
+buildctl build --progress plain --frontend dockerfile.v0 --local "context=$folder" --local "dockerfile=$folder" \
+  --output "type=image,name=$image,push=true" "$@"
+echo "stored $image"

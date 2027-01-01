@@ -1,0 +1,10 @@
+# One throwaway container for each build job on Forgejo, and none without jobs.
+# Needs the modules forgejo and gateway, the domain of Forgejo in ${DOMAIN}, and from klab:
+#   forgejo-runner/forgejo-access    Secret: keda-token, registration-token
+#   forgejo-runner/authority         ConfigMap: ca.crt, may be empty
+#   and on the machine itself        the profiles image-builds for seccomp and AppArmor
+#   flux-system/builds               ConfigMap: see sync.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - sync.yaml

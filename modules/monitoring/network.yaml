@@ -66,6 +66,8 @@ spec:
   - toEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: flux-system
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: keda
     toPorts:
     - ports:
       - port: '8080'
