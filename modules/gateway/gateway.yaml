@@ -89,7 +89,8 @@ spec:
               keyType: EC256
               storage: /data/certificates.json
               # Needs port 443 only.
-              tlsChallenge: {}
+              # It asks only once: first let the machine open the way to this container.
+              tlsChallenge: {delay: 10s}
       <<- if inputs.ca >>
       ca.crt: << inputs.ca | quote >>
       <<- end >>
