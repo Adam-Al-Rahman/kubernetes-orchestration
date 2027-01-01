@@ -171,6 +171,8 @@ spec:
             runAsUser: 65532
             runAsGroup: 65532
             fsGroup: 65532
+            # Otherwise each start opens the certificates to the group, and Traefik refuses them.
+            fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
           containers:
