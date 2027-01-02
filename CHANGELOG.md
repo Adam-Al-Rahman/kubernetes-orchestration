@@ -4,18 +4,8 @@ This project follows [semantic versioning](https://semver.org).
 
 ## Unreleased
 
-- **`./up` builds the whole platform on any suitable machine with one command**, and brings an existing one up to date. It replaces about ten manual steps and needs no commits. It only installs Task and runs `task up`; every step is a task of its own, described in `docs/manual-setup.md`.
-- Nothing in Git belongs to one machine any more. Passwords and certificates are made on the machine, `k0sctl.yaml` comes from `k0sctl.template.yaml`, and Sealed Secrets is removed.
-- ARM machines are supported and tested. A GPU, Windows and a second backup drive are optional.
-- `task start` and `task stop` turn the whole platform on and off. Databases stop last and are never forced.
-- New namespaces are closed by default too. Label a namespace `platform-lab/internet: "true"` to let it reach public HTTPS addresses.
-- Pushes to Forgejo can build and test code and make container images. KEDA starts a throwaway pod for each job, see `docs/builds.md`.
-- `docs/applications.md` describes how to add an application. Medusa and Convex were tried and removed again.
-- An application's database role opens only its own database. PostgreSQL has a long-lived certificate authority that applications can check.
-- The application database may use 2 processors instead of half of one, and reserves only half.
-- Images can be pulled from Forgejo (`task https-install` installs its certificate).
-- Every change on `main`, and every Monday, GitHub builds the platform from nothing on an empty machine, tests it, restores its backup, and scans every image for known vulnerabilities. See `docs/operations.md`.
-- `task verify` also checks that SSH refuses passwords, and that a new application cannot reach the internet or this computer.
+- **This repository now holds only the modules that [klab](https://github.com/Adam-Al-Rahman/klab) installs.** The older setup (`./up`, the Taskfile, `cluster/`, its scripts and its backups) is removed, because `klab.yaml` and `klab up` replace it. It stays in the history: the last commit with it is `9ab3b84`.
+- Every change runs klab's tests on a real cluster with the changed modules, on Intel/AMD and ARM, and scans the images for known vulnerabilities. The scan also runs every Monday.
 
 ## 0.1.0 - 2026-12-30
 

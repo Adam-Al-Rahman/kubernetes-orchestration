@@ -4,11 +4,11 @@
   scan-images.py IMAGES   a file with one image per line
 
 Fails on a problem that an update would fix and that is critical or already used
-by attackers, unless security/accepted-vulnerabilities.toml accepts it for now.
+by attackers, unless accepted-vulnerabilities.toml accepts it for now.
 """
 import collections, datetime, fnmatch, json, os, pathlib, re, subprocess, sys, tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+FOLDER = pathlib.Path(__file__).resolve().parent
 TODAY = datetime.date.today()
 
 
@@ -30,7 +30,7 @@ def scan(image):
 
 
 def main():
-    accepted = tomllib.loads((ROOT / "security/accepted-vulnerabilities.toml").read_text())["accept"]
+    accepted = tomllib.loads((FOLDER / "accepted-vulnerabilities.toml").read_text())["accept"]
     used, problems, broken, rows = set(), [], [], []
     for image in map(reference, pathlib.Path(sys.argv[1]).read_text().split()):
         name = re.sub(r"[@:][^/]*$", "", image)
