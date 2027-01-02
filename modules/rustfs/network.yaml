@@ -33,16 +33,6 @@ spec:
         - ports:
             - port: "9000"
               protocol: TCP
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: gateway
-            app.kubernetes.io/name: caddy
-      toPorts:
-        - ports:
-            - port: "9000"
-              protocol: TCP
-            - port: "9001"
-              protocol: TCP
 ---
 # Jobs that make the bucket and the user of an application (modules/app).
 apiVersion: cilium.io/v2
